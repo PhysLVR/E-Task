@@ -26,7 +26,7 @@ export default defineConfig({
       },
       manifest: {
         id: '/E-Task/',
-        name: 'ای‌تسک · E-Task',
+        name: 'E-Task',
         short_name: 'E-Task',
         description: 'مدیریت کارهای روزانه، درخت مهارت و تمرکز بر پایه انرژی',
         start_url: './',
