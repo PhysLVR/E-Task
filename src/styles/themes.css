@@ -1,0 +1,417 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   E-TASK: 4 DRAMATICALLY DISTINCT THEMES
+   · paper    (default) — Lector-Engine tactile parchment + procedural fibers
+   · neumorph           — Soft extruded clay dual-shadow neumorphism
+   · glass              — Frosted translucent panes over ambient light mesh
+   · minimal            — Ultra-flat sharp Swiss 3px editorial borders
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pill: 9999px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 150ms;
+  --dur-med: 260ms;
+
+  --font-fa: "Vazirmatn", "IRANSansX", "Dana", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-latin: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font: var(--font-fa);
+
+  --row-py: 12px;
+  --panel-p: 18px;
+  --tex-fine: none;
+  --tex-mottle: none;
+  --tex-fibers: none;
+  --glass-blur: none;
+}
+
+html[lang="en"] {
+  --font: var(--font-latin);
+}
+
+html[data-density="compact"] {
+  --row-py: 8px;
+  --panel-p: 13px;
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ═══════════════ 1. PAPER (DEFAULT — Lector-Engine) ═══════════════ */
+html[data-preset="paper"] {
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 12px;
+  --r-lg: 15px;
+  --r-xl: 18px;
+  --tex-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0,0,0,0,0.46,0,0,0,0,0.35,0,0,0,0,0.22,0.068,0.068,0.068,0,0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23f)'/%3E%3C/svg%3E");
+  --tex-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0,0,0,0,0.52,0,0,0,0,0.40,0,0,0,0,0.25,0.052,0.052,0.052,0,0'/%3E%3C/filter%3E%3Crect width='520' height='520' filter='url(%23m)'/%3E%3C/svg%3E");
+}
+
+html[data-preset="paper"][data-theme="light"] {
+  color-scheme: light;
+  --paper-shadow-rgb: 98, 76, 48;
+  --bg: #faf7f0;
+  --bg-2: #f4efe4;
+  --panel: #fdfbf7;
+  --panel-2: #ece5d6;
+  --panel-3: #e4dbc7;
+  --border: rgba(98, 76, 48, 0.14);
+  --border-2: rgba(98, 76, 48, 0.28);
+  --text: #292017;
+  --dim: #5c4c3c;
+  --muted: #847360;
+  --danger: #b03a28;
+  --ok: #3f6e3a;
+  --warn: #a06f14;
+  --scrim: rgba(40, 30, 20, 0.34);
+  --elev-1:
+    0 2px 7px -2px rgba(var(--paper-shadow-rgb), 0.12),
+    0 1px 2px rgba(var(--paper-shadow-rgb), 0.06),
+    inset 0 1px 0 rgba(255, 253, 248, 0.72);
+  --elev-2:
+    0 22px 48px -14px rgba(72, 54, 34, 0.28),
+    0 4px 12px -4px rgba(72, 54, 34, 0.1);
+  --inset-shadow:
+    inset 0 2px 5px rgba(var(--paper-shadow-rgb), 0.15),
+    inset 0 0 0 1px rgba(var(--paper-shadow-rgb), 0.09);
+  --stamp-shadow:
+    0 2px 6px -2px rgba(176, 58, 40, 0.45),
+    inset 0 1px 0 rgba(255, 242, 228, 0.26),
+    inset 0 -1px 0 rgba(62, 16, 10, 0.24);
+  --grain-blend: multiply;
+  --fiber-blend: multiply;
+  --accent: #b03a28;
+  --accent-soft: rgba(176, 58, 40, 0.1);
+  --on-accent: #fcf9f2;
+  --thumb-bg: #b03a28;
+  --thumb-text: #fcf9f2;
+}
+
+html[data-preset="paper"][data-theme="dark"] {
+  color-scheme: dark;
+  --paper-shadow-rgb: 0, 0, 0;
+  --tex-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0,0,0,0,0.96,0,0,0,0,0.88,0,0,0,0,0.74,0.068,0.068,0.068,0,0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23f)'/%3E%3C/svg%3E");
+  --tex-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0,0,0,0,0.96,0,0,0,0,0.88,0,0,0,0,0.74,0.048,0.048,0.048,0,0'/%3E%3C/filter%3E%3Crect width='520' height='520' filter='url(%23m)'/%3E%3C/svg%3E");
+  --bg: #261f18;
+  --bg-2: #211a13;
+  --panel: #30271e;
+  --panel-2: #1c1610;
+  --panel-3: #392e23;
+  --border: rgba(240, 222, 188, 0.13);
+  --border-2: rgba(240, 222, 188, 0.27);
+  --text: #efe3cb;
+  --dim: #c0ae8f;
+  --muted: #948267;
+  --danger: #df6c55;
+  --ok: #7db471;
+  --warn: #dfae55;
+  --scrim: rgba(12, 8, 4, 0.62);
+  --elev-1:
+    0 3px 10px -2px rgba(0, 0, 0, 0.4),
+    0 1px 2px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(245, 228, 196, 0.08);
+  --elev-2: 0 24px 54px -16px rgba(0, 0, 0, 0.72);
+  --inset-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 1px rgba(240, 222, 188, 0.08);
+  --stamp-shadow:
+    0 2px 8px -2px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 232, 212, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.34);
+  --grain-blend: soft-light;
+  --fiber-blend: screen;
+  --accent: #df6c55;
+  --accent-soft: rgba(223, 108, 85, 0.16);
+  --on-accent: #221a12;
+  --thumb-bg: #df6c55;
+  --thumb-text: #221a12;
+}
+
+html[data-preset="paper"] body {
+  background-color: var(--bg);
+  background-image: var(--tex-fine), var(--tex-fibers), var(--tex-mottle);
+  background-size: 220px 220px, 480px 480px, 520px 520px;
+  background-blend-mode: var(--grain-blend), var(--fiber-blend), soft-light;
+}
+html[data-preset="paper"] :is(.sidebar, .panel, .kpi-card, .task-row, .surface-card, .bulk-bar, .backup-banner, .settings-shell, .ss-rail, .ss-rows, .modal-card, .confirm-card, .dp-dialog, .theme-tile, .ctx-menu, .cmd-palette, .g-node-card, .g-toolbar, .graph-inspector, .sk-node-card, .skill-detail-pro) {
+  background-image: var(--tex-fine), var(--tex-fibers);
+  background-size: 220px 220px, 480px 480px;
+  background-position: 53px 97px, 211px 61px;
+  background-blend-mode: var(--grain-blend), var(--fiber-blend);
+}
+html[data-preset="paper"] :is(.input, .slide-tabs, .search-wrap, .bat-rail) {
+  background-color: var(--panel-2);
+  box-shadow: var(--inset-shadow);
+  border-color: transparent;
+}
+html[data-preset="paper"] :is(.btn.primary, .slide-thumb) {
+  box-shadow: var(--stamp-shadow);
+}
+html[data-preset="paper"] .nav-btn.active {
+  background-color: var(--panel-2);
+  box-shadow: var(--inset-shadow);
+  color: var(--accent);
+}
+
+/* ═══════════════ 2. NEUMORPH (Sculpted Dual-Shadow Clay) ═══════════════ */
+html[data-preset="neumorph"] {
+  --r-xs: 10px;
+  --r-sm: 14px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-xl: 28px;
+}
+
+html[data-preset="neumorph"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #eae4da;
+  --bg-2: #eae4da;
+  --panel: #efeae2;
+  --panel-2: #e6dfd4;
+  --panel-3: #ded6c9;
+  --border: rgba(255, 255, 255, 0.55);
+  --border-2: rgba(140, 120, 96, 0.22);
+  --text: #262019;
+  --dim: #63584c;
+  --muted: #8c8073;
+  --danger: #b23a2c;
+  --ok: #3e7551;
+  --warn: #a97d22;
+  --scrim: rgba(48, 38, 28, 0.34);
+  --elev-1:
+    6px 6px 14px rgba(160, 138, 112, 0.28),
+    -6px -6px 14px rgba(255, 255, 255, 0.92);
+  --elev-2:
+    14px 14px 32px rgba(150, 128, 102, 0.36),
+    -10px -10px 26px rgba(255, 255, 255, 0.9);
+  --inset-shadow:
+    inset 3px 3px 7px rgba(156, 134, 108, 0.34),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.88);
+  --accent: #c2572b;
+  --accent-soft: rgba(194, 87, 43, 0.14);
+  --on-accent: #fff7f1;
+  --thumb-bg: #efeae2;
+  --thumb-text: #c2572b;
+}
+
+html[data-preset="neumorph"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171514;
+  --bg-2: #171514;
+  --panel: #1c1a18;
+  --panel-2: #141210;
+  --panel-3: #24211e;
+  --border: rgba(255, 240, 220, 0.05);
+  --border-2: rgba(255, 240, 220, 0.12);
+  --text: #f0e9df;
+  --dim: #b0a496;
+  --muted: #7b7168;
+  --danger: #e2725f;
+  --ok: #7eb08e;
+  --warn: #d2a44e;
+  --scrim: rgba(6, 5, 4, 0.72);
+  --elev-1:
+    6px 6px 14px rgba(0, 0, 0, 0.68),
+    -5px -5px 12px rgba(255, 242, 222, 0.045);
+  --elev-2:
+    16px 16px 36px rgba(0, 0, 0, 0.78),
+    -8px -8px 22px rgba(255, 242, 222, 0.05);
+  --inset-shadow:
+    inset 3px 3px 7px rgba(0, 0, 0, 0.72),
+    inset -3px -3px 7px rgba(255, 242, 222, 0.045);
+  --accent: #e0834a;
+  --accent-soft: rgba(224, 131, 74, 0.18);
+  --on-accent: #1a120b;
+  --thumb-bg: #24211e;
+  --thumb-text: #f0e9df;
+}
+
+html[data-preset="neumorph"] :is(.panel, .kpi-card, .task-row, .surface-card, .bulk-bar, .backup-banner, .ss-rows, .theme-tile, .g-node-card, .g-toolbar, .ctx-menu, .cmd-palette, .confirm-card, .dp-dialog, .btn:not(.primary), .icon-btn, .sk-node-card, .skill-detail-pro) {
+  border-color: transparent;
+  box-shadow: var(--elev-1);
+}
+html[data-preset="neumorph"] :is(.btn:not(.primary):active, .input, .slide-tabs, .bat-rail, .xp-meter, .nav-btn.active) {
+  box-shadow: var(--inset-shadow);
+  border-color: transparent;
+}
+html[data-preset="neumorph"] .slide-thumb {
+  box-shadow: var(--elev-1);
+}
+html[data-preset="neumorph"] .sidebar {
+  border-inline-end: 0;
+  box-shadow: var(--elev-1);
+  z-index: 5;
+}
+
+/* ═══════════════ 3. GLASS (Frosted Translucent Mesh) ═══════════════ */
+html[data-preset="glass"] {
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 24px;
+  --glass-blur: blur(22px) saturate(1.45);
+}
+
+html[data-preset="glass"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --bg-2: rgba(15, 23, 42, 0.56);
+  --panel: rgba(22, 32, 54, 0.46);
+  --panel-2: rgba(255, 255, 255, 0.08);
+  --panel-3: rgba(255, 255, 255, 0.14);
+  --border: rgba(255, 255, 255, 0.14);
+  --border-2: rgba(255, 255, 255, 0.24);
+  --text: #f1f5ff;
+  --dim: #b9c6e2;
+  --muted: #8294b8;
+  --danger: #fb7185;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --scrim: rgba(4, 8, 18, 0.52);
+  --elev-1: 0 10px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --elev-2: 0 28px 70px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  --on-accent: #061826;
+  --thumb-bg: rgba(255, 255, 255, 0.2);
+  --thumb-text: #ffffff;
+}
+
+html[data-preset="glass"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #e6eef9;
+  --bg-2: rgba(255, 255, 255, 0.55);
+  --panel: rgba(255, 255, 255, 0.58);
+  --panel-2: rgba(255, 255, 255, 0.42);
+  --panel-3: rgba(255, 255, 255, 0.72);
+  --border: rgba(255, 255, 255, 0.78);
+  --border-2: rgba(15, 23, 42, 0.14);
+  --text: #0f172a;
+  --dim: #475569;
+  --muted: #64748b;
+  --danger: #e11d48;
+  --ok: #059669;
+  --warn: #d97706;
+  --scrim: rgba(15, 23, 42, 0.28);
+  --elev-1: 0 8px 26px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --elev-2: 0 24px 60px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.14);
+  --on-accent: #ffffff;
+  --thumb-bg: rgba(255, 255, 255, 0.88);
+  --thumb-text: #0f172a;
+}
+
+html[data-preset="glass"][data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.26), transparent 42%),
+    radial-gradient(circle at 86% 12%, rgba(20, 184, 166, 0.22), transparent 38%),
+    radial-gradient(circle at 72% 88%, rgba(99, 102, 241, 0.24), transparent 42%),
+    #090f1d;
+  background-attachment: fixed;
+}
+html[data-preset="glass"][data-theme="light"] body {
+  background:
+    radial-gradient(circle at 14% 16%, rgba(56, 189, 248, 0.28), transparent 44%),
+    radial-gradient(circle at 84% 22%, rgba(45, 212, 191, 0.24), transparent 42%),
+    radial-gradient(circle at 52% 90%, rgba(129, 140, 248, 0.22), transparent 44%),
+    #e8effa;
+  background-attachment: fixed;
+}
+html[data-preset="glass"] :is(.sidebar, .panel, .kpi-card, .task-row, .surface-card, .bulk-bar, .backup-banner, .settings-shell, .ss-rail, .ss-rows, .modal-card, .confirm-card, .dp-dialog, .c-select-menu, .toast, .mobile-nav, .theme-tile, .ctx-menu, .cmd-palette, .g-node-card, .g-toolbar, .graph-inspector, .sk-node-card, .skill-detail-pro) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* ═══════════════ 4. MINIMAL (Sharp Swiss 3px Editorial) ═══════════════ */
+html[data-preset="minimal"] {
+  --r-xs: 2px;
+  --r-sm: 3px;
+  --r-md: 3px;
+  --r-lg: 4px;
+  --r-xl: 4px;
+  --r-pill: 3px;
+}
+
+html[data-preset="minimal"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-2: #f8f8f9;
+  --panel: #ffffff;
+  --panel-2: #f2f2f4;
+  --panel-3: #e8e8ec;
+  --border: #d8d8de;
+  --border-2: #a8a8b2;
+  --text: #09090b;
+  --dim: #52525b;
+  --muted: #71717a;
+  --danger: #dc2626;
+  --ok: #059669;
+  --warn: #b45309;
+  --scrim: rgba(9, 9, 11, 0.42);
+  --elev-1: none;
+  --elev-2: 0 18px 36px -14px rgba(0, 0, 0, 0.22);
+  --accent: #18181b;
+  --accent-soft: #f0f0f3;
+  --on-accent: #ffffff;
+  --thumb-bg: #18181b;
+  --thumb-text: #ffffff;
+}
+
+html[data-preset="minimal"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #08080a;
+  --bg-2: #0f0f12;
+  --panel: #0f0f12;
+  --panel-2: #1c1c21;
+  --panel-3: #27272e;
+  --border: #2a2a32;
+  --border-2: #464652;
+  --text: #f4f4f5;
+  --dim: #a1a1aa;
+  --muted: #71717a;
+  --danger: #f87171;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --scrim: rgba(0, 0, 0, 0.78);
+  --elev-1: none;
+  --elev-2: 0 22px 44px -14px rgba(0, 0, 0, 0.85);
+  --accent: #f4f4f5;
+  --accent-soft: #1f1f25;
+  --on-accent: #09090b;
+  --thumb-bg: #f4f4f5;
+  --thumb-text: #09090b;
+}
+
+html[data-preset="minimal"] :is(.btn, .icon-btn, .input, .panel, .kpi-card, .task-row, .surface-card, .bulk-bar, .backup-banner, .week-task-card, .postponed-row, .slide-tabs, .slide-thumb, .pill, .chip, .nav-btn, .ss-nav-btn, .ss-nav-pill, .theme-tile, .ss-rows, .switch, .cal-cell, .bat-node, .bat-rail, .c-select-menu, .c-select-opt, .settings-shell, .modal-card, .confirm-card, .dp-dialog, .ctx-menu, .cmd-palette, .g-canvas-shell, .g-node-card, .g-toolbar, .sk-node-card, .skill-detail-pro) {
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+
+/* ═══════════════ ACCENTS (Neumorph / Glass / Minimal) ═══════════════ */
+html:is([data-preset="neumorph"], [data-preset="glass"], [data-preset="minimal"])[data-accent="terracotta"] { --accent: #c2572b; --accent-soft: rgba(194, 87, 43, 0.14); --on-accent: #fff7f1; }
+html:is([data-preset="neumorph"], [data-preset="glass"], [data-preset="minimal"])[data-accent="emerald"]    { --accent: #14968c; --accent-soft: rgba(20, 150, 140, 0.15); --on-accent: #ffffff; }
+html:is([data-preset="neumorph"], [data-preset="glass"], [data-preset="minimal"])[data-accent="indigo"]     { --accent: #5b6ef5; --accent-soft: rgba(91, 110, 245, 0.16); --on-accent: #ffffff; }
+html:is([data-preset="neumorph"], [data-preset="glass"], [data-preset="minimal"])[data-accent="rose"]       { --accent: #d95370; --accent-soft: rgba(217, 83, 112, 0.16); --on-accent: #ffffff; }
+html:is([data-preset="neumorph"], [data-preset="glass"], [data-preset="minimal"])[data-accent="amber"]      { --accent: #c98a2c; --accent-soft: rgba(201, 138, 44, 0.16); --on-accent: #1a1206; }
+
+html:is([data-preset="paper"], [data-preset="minimal"]) .slide-thumb {
+  background: var(--thumb-bg);
+}
+html[data-preset="minimal"] .slide-tab.active,
+html[data-preset="paper"] .slide-tab.active {
+  color: var(--thumb-text);
+}
