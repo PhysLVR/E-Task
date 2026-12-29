@@ -176,33 +176,33 @@ html[data-preset="neumorph"] {
 
 html[data-preset="neumorph"][data-theme="light"] {
   color-scheme: light;
-  --bg: #eae4da;
-  --bg-2: #eae4da;
-  --panel: #efeae2;
-  --panel-2: #e6dfd4;
-  --panel-3: #ded6c9;
-  --border: rgba(255, 255, 255, 0.55);
-  --border-2: rgba(140, 120, 96, 0.22);
-  --text: #262019;
-  --dim: #63584c;
-  --muted: #8c8073;
-  --danger: #b23a2c;
-  --ok: #3e7551;
-  --warn: #a97d22;
-  --scrim: rgba(48, 38, 28, 0.34);
+  --bg: #ebeff3;
+  --bg-2: #e5eaf0;
+  --panel: #ebeff3;
+  --panel-2: #e2e7ed;
+  --panel-3: #d8dfe7;
+  --border: rgba(255, 255, 255, 0.68);
+  --border-2: rgba(145, 158, 176, 0.28);
+  --text: #1e242e;
+  --dim: #546072;
+  --muted: #7f8b9c;
+  --danger: #c0392b;
+  --ok: #2e7d54;
+  --warn: #b77e16;
+  --scrim: rgba(22, 30, 44, 0.22);
   --elev-1:
-    6px 6px 14px rgba(160, 138, 112, 0.28),
-    -6px -6px 14px rgba(255, 255, 255, 0.92);
+    6px 6px 14px rgba(154, 166, 182, 0.42),
+    -6px -6px 14px rgba(255, 255, 255, 0.96);
   --elev-2:
-    14px 14px 32px rgba(150, 128, 102, 0.36),
-    -10px -10px 26px rgba(255, 255, 255, 0.9);
+    12px 12px 28px rgba(142, 155, 174, 0.46),
+    -10px -10px 24px rgba(255, 255, 255, 0.98);
   --inset-shadow:
-    inset 3px 3px 7px rgba(156, 134, 108, 0.34),
-    inset -3px -3px 7px rgba(255, 255, 255, 0.88);
+    inset 3px 3px 7px rgba(154, 166, 182, 0.38),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.95);
   --accent: #c2572b;
-  --accent-soft: rgba(194, 87, 43, 0.14);
-  --on-accent: #fff7f1;
-  --thumb-bg: #efeae2;
+  --accent-soft: rgba(194, 87, 43, 0.13);
+  --on-accent: #ffffff;
+  --thumb-bg: #f4f7fa;
   --thumb-text: #c2572b;
 }
 

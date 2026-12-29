@@ -173,15 +173,18 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ lang, skills, onAddSkill
       return;
     }
     const rect = stage.getBoundingClientRect();
-    const pad = 28;
+    const pad = 20;
+    const topPad = 56;
+    const availW = Math.max(120, rect.width - pad * 2);
+    const availH = Math.max(120, rect.height - topPad - pad);
     const nextZoom = Math.max(
-      0.55,
-      Math.min(1.06, Math.min((rect.width - pad * 2) / layout.width, (rect.height - pad * 2) / layout.height)),
+      0.24,
+      Math.min(1.06, Math.min(availW / layout.width, availH / layout.height)),
     );
     setZoom(nextZoom);
     setPan({
       x: (rect.width - layout.width * nextZoom) / 2,
-      y: Math.max(16, (rect.height - layout.height * nextZoom) / 2),
+      y: topPad + Math.max(0, (availH - layout.height * nextZoom) / 2),
     });
   }, [layout.nodes.length, layout.width, layout.height]);
 
@@ -300,11 +303,11 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ lang, skills, onAddSkill
             onPointerUp={() => setPanning(null)}
           >
             <div className="g-toolbar">
-              <button type="button" className="g-tool-btn" onClick={() => setZoom((z) => Math.max(0.45, z - 0.12))}>−</button>
-              <span className="g-zoom-label">{Math.round(zoom * 100)}%</span>
-              <button type="button" className="g-tool-btn" onClick={() => setZoom((z) => Math.min(1.8, z + 0.12))}>+</button>
+              <button type="button" className="g-tb-btn" onClick={() => setZoom((z) => Math.max(0.24, z - 0.1))}>−</button>
+              <span className="g-tb-zoom">{Math.round(zoom * 100)}%</span>
+              <button type="button" className="g-tb-btn" onClick={() => setZoom((z) => Math.min(1.8, z + 0.1))}>+</button>
               <span className="g-sep" />
-              <button type="button" className="g-tool-btn" onClick={fitView}>
+              <button type="button" className="g-tb-btn text" onClick={fitView}>
                 {isFa ? 'تنظیم نما' : 'Fit'}
               </button>
             </div>

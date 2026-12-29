@@ -5,7 +5,7 @@ import { num } from '../lib/domain';
 import { CustomSelect } from './CustomSelect';
 import { SlidingTabs } from './SlidingTabs';
 import type { ContextMenuItem } from './ContextMenu';
-import { IconCheck, IconClose, IconEdit, IconFocus, IconPlus, IconTrash } from './Icons';
+import { IconCheck, IconClose, IconEdit, IconFocus, IconPlus, IconSearch, IconTrash } from './Icons';
 
 interface GraphViewProps {
   lang: Lang;
@@ -20,110 +20,37 @@ interface GraphViewProps {
   onOpenContextMenu: (x: number, y: number, items: ContextMenuItem[]) => void;
 }
 
-const NODE_W = 208;
-const NODE_H = 74;
+interface SimNode {
+  id: string;
+  task: Task;
+  color: string;
+  deg: number;
+  r: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  opacity: number;
+  phase: number;
+}
 
-/** Layout connected dependency chains horizontally on top, isolated tasks in a compact 4-col grid below. */
-function computeLayeredLayout(tasks: Task[]): Record<string, { x: number; y: number }> {
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const out: Record<string, { x: number; y: number }> = {};
-  const colGap = 264;
-  const rowGap = 104;
-  const startX = 48;
-  let cursorY = 48;
+interface SimEdge {
+  a: SimNode;
+  b: SimNode;
+  opacity: number;
+}
 
-  const adj = new Map<string, Set<string>>();
-  for (const t of tasks) adj.set(t.id, new Set());
-  for (const t of tasks) {
-    for (const depId of t.dependsOn) {
-      if (byId.has(depId) && depId !== t.id) {
-        adj.get(t.id)!.add(depId);
-        adj.get(depId)!.add(t.id);
-      }
-    }
-  }
-
-  const linkedSet = new Set<string>();
-  const isolated: Task[] = [];
-  for (const t of tasks) {
-    if ((adj.get(t.id)?.size ?? 0) > 0) linkedSet.add(t.id);
-    else isolated.push(t);
-  }
-
-  const depthMemo = new Map<string, number>();
-  const getDepth = (id: string, visiting = new Set<string>()): number => {
-    if (depthMemo.has(id)) return depthMemo.get(id)!;
-    if (visiting.has(id)) return 0;
-    visiting.add(id);
-    const t = byId.get(id);
-    let d = 0;
-    if (t) {
-      for (const depId of t.dependsOn) {
-        if (linkedSet.has(depId)) d = Math.max(d, getDepth(depId, visiting) + 1);
-      }
-    }
-    depthMemo.set(id, d);
-    return d;
+function readThemePalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const pick = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  return {
+    text: pick('--text', '#1c2028'),
+    muted: pick('--muted', '#6c7280'),
+    border: pick('--border-2', '#c8c4bc'),
+    panel: pick('--panel', '#ffffff'),
+    accent: pick('--accent', '#b03a28'),
+    ok: pick('--ok', '#3f6e3a'),
   };
-
-  const seen = new Set<string>();
-  const components: Task[][] = [];
-  for (const t of tasks) {
-    if (!linkedSet.has(t.id) || seen.has(t.id)) continue;
-    const comp: Task[] = [];
-    const queue = [t.id];
-    seen.add(t.id);
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      const node = byId.get(cur);
-      if (node) comp.push(node);
-      for (const next of adj.get(cur) ?? []) {
-        if (!seen.has(next)) {
-          seen.add(next);
-          queue.push(next);
-        }
-      }
-    }
-    components.push(comp);
-  }
-
-  for (const comp of components) {
-    const layers = new Map<number, Task[]>();
-    for (const t of comp) {
-      const d = getDepth(t.id);
-      const list = layers.get(d) ?? [];
-      list.push(t);
-      layers.set(d, list);
-    }
-    const maxLayer = Math.max(0, ...layers.keys());
-    const maxRows = Math.max(1, ...Array.from(layers.values(), (l) => l.length));
-    for (let d = 0; d <= maxLayer; d++) {
-      const list = layers.get(d) ?? [];
-      const bandCenterOffset = ((maxRows - list.length) * rowGap) / 2;
-      list.forEach((t, i) => {
-        out[t.id] = {
-          x: startX + d * colGap,
-          y: cursorY + bandCenterOffset + i * rowGap,
-        };
-      });
-    }
-    cursorY += maxRows * rowGap + 28;
-  }
-
-  if (isolated.length > 0) {
-    if (components.length > 0) cursorY += 18;
-    const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(isolated.length * 1.4))));
-    isolated.forEach((t, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      out[t.id] = {
-        x: startX + col * (NODE_W + 44),
-        y: cursorY + row * (NODE_H + 34),
-      };
-    });
-  }
-
-  return out;
 }
 
 export const GraphView: React.FC<GraphViewProps> = ({
@@ -140,49 +67,71 @@ export const GraphView: React.FC<GraphViewProps> = ({
 }) => {
   const m = getMessages(lang);
   const isFa = lang === 'fa';
-  const stageRef = useRef<HTMLDivElement>(null);
+
+  const shellRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [graphMode, setGraphMode] = useState<'all' | 'linked'>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(tasks[0]?.id ?? null);
+  const [query, setQuery] = useState('');
+  const [floating, setFloating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoverCard, setHoverCard] = useState<{ task: Task; x: number; y: number } | null>(null);
   const [linkTarget, setLinkTarget] = useState('');
-  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
+  const [zoomPct, setZoomPct] = useState(100);
 
-  const [dragNode, setDragNode] = useState<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const [panning, setPanning] = useState<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const [connecting, setConnecting] = useState<{ fromId: string; x: number; y: number } | null>(null);
-  const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
-  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
-  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  // Mutable simulation refs (never cause React re-renders at 60fps)
+  const nodesRef = useRef<SimNode[]>([]);
+  const edgesRef = useRef<SimEdge[]>([]);
+  const adjRef = useRef<Map<string, Set<string>>>(new Map());
+  const camRef = useRef({ x: 0, y: 0, scale: 1 });
+  const targetCamRef = useRef({ x: 0, y: 0, scale: 1 });
+  const alphaRef = useRef(0.95);
+  const timeRef = useRef(0);
+  const floatingRef = useRef(floating);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  const hoveredIdRef = useRef<string | null>(null);
+  const searchRef = useRef('');
+  const dragNodeRef = useRef<SimNode | null>(null);
+  const isPanningRef = useRef(false);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ dist: number; scale: number } | null>(null);
+  const downPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hoverTimerRef = useRef<number | null>(null);
 
-  const scheduleExpand = (id: string) => {
-    setHoverNodeId(id);
-    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = window.setTimeout(() => {
-      setExpandedNodeId(id);
-    }, 240);
-  };
-
-  const cancelExpand = (id: string) => {
-    setHoverNodeId((prev) => (prev === id ? null : prev));
-    if (hoverTimerRef.current) {
-      window.clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-    setExpandedNodeId((prev) => (prev === id ? null : prev));
-  };
+  useEffect(() => {
+    floatingRef.current = floating;
+    if (floating) alphaRef.current = Math.max(alphaRef.current, 0.25);
+  }, [floating]);
 
   useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
-    };
-  }, []);
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    searchRef.current = query.trim().toLowerCase();
+    if (!searchRef.current) return;
+    const match = nodesRef.current.find((n) => n.task.title.toLowerCase().includes(searchRef.current));
+    if (match) {
+      setSelectedId(match.id);
+      const scale = Math.max(targetCamRef.current.scale, 1.35);
+      targetCamRef.current.scale = scale;
+      targetCamRef.current.x = -match.x * scale;
+      targetCamRef.current.y = -match.y * scale;
+    }
+  }, [query]);
+
+  const folderOf = useCallback(
+    (id: string | null) => folders.find((f) => f.id === id) ?? null,
+    [folders],
+  );
 
   const folderFiltered = useMemo(
-    () => tasks.filter((t) => folderFilter === 'all' || (folderFilter === 'none' ? !t.folderId : t.folderId === folderFilter)),
+    () =>
+      tasks.filter(
+        (t) => folderFilter === 'all' || (folderFilter === 'none' ? !t.folderId : t.folderId === folderFilter),
+      ),
     [tasks, folderFilter],
   );
 
@@ -205,110 +154,569 @@ export const GraphView: React.FC<GraphViewProps> = ({
     [folderFiltered, graphMode, linkedSet],
   );
 
-  const autoLayout = useMemo(() => computeLayeredLayout(visible), [visible]);
-
-  const coords = useMemo(() => {
-    const map: Record<string, { x: number; y: number }> = {};
+  // Sync tasks/edges into simulation while preserving existing node positions
+  useEffect(() => {
+    const palette = readThemePalette();
+    const oldPos = new Map(
+      nodesRef.current.map((n) => [n.id, { x: n.x, y: n.y, vx: n.vx * 0.2, vy: n.vy * 0.2, opacity: n.opacity }]),
+    );
+    const visIds = new Set(visible.map((t) => t.id));
+    const deg = new Map<string, number>();
     for (const t of visible) {
-      map[t.id] = positions[t.id] ?? autoLayout[t.id] ?? { x: 48, y: 48 };
+      for (const dep of t.dependsOn) {
+        if (visIds.has(dep) && dep !== t.id) {
+          deg.set(t.id, (deg.get(t.id) ?? 0) + 1);
+          deg.set(dep, (deg.get(dep) ?? 0) + 1);
+        }
+      }
     }
-    return map;
-  }, [visible, positions, autoLayout]);
+    const maxDeg = Math.max(1, ...visible.map((t) => deg.get(t.id) ?? 0));
+    const W = shellRef.current?.clientWidth || 720;
+    const H = shellRef.current?.clientHeight || 480;
+    const spread = Math.min(W, H) * 0.44;
+    const goldenAngle = 2.399963229728653;
 
-  const folderOf = (id: string | null) => folders.find((f) => f.id === id) ?? null;
+    const nextNodes: SimNode[] = visible.map((t, i) => {
+      const prev = oldPos.get(t.id);
+      const d = deg.get(t.id) ?? 0;
+      const ang = i * goldenAngle;
+      const rad = spread * Math.sqrt((i + 1) / Math.max(1, visible.length));
+      const f = folderOf(t.folderId);
+      return {
+        id: t.id,
+        task: t,
+        color: f?.color ?? palette.accent,
+        deg: d,
+        r: 4.8 + Math.sqrt(d / maxDeg) * 6.8,
+        x: prev ? prev.x : Math.cos(ang) * rad,
+        y: prev ? prev.y : Math.sin(ang) * rad,
+        vx: prev ? prev.vx : 0,
+        vy: prev ? prev.vy : 0,
+        opacity: prev ? prev.opacity : 1,
+        phase: (i * 1.618) % (Math.PI * 2),
+      };
+    });
 
-  const fitView = useCallback(() => {
-    const stage = stageRef.current;
-    if (!stage || visible.length === 0) {
-      setPan({ x: 0, y: 0 });
-      setZoom(1);
+    const nodeMap = new Map(nextNodes.map((n) => [n.id, n]));
+    const nextAdj = new Map<string, Set<string>>();
+    for (const n of nextNodes) nextAdj.set(n.id, new Set());
+    const nextEdges: SimEdge[] = [];
+
+    for (const t of visible) {
+      const b = nodeMap.get(t.id);
+      if (!b) continue;
+      for (const depId of t.dependsOn) {
+        if (depId === t.id) continue;
+        const a = nodeMap.get(depId);
+        if (!a) continue;
+        nextEdges.push({ a, b, opacity: 0.25 });
+        nextAdj.get(a.id)!.add(b.id);
+        nextAdj.get(b.id)!.add(a.id);
+      }
+    }
+
+    nodesRef.current = nextNodes;
+    edgesRef.current = nextEdges;
+    adjRef.current = nextAdj;
+    alphaRef.current = 0.9;
+  }, [visible, folderOf]);
+
+  const resetView = useCallback(() => {
+    const nodes = nodesRef.current;
+    const shell = shellRef.current;
+    if (!nodes.length || !shell) {
+      targetCamRef.current = { x: 0, y: 0, scale: 1 };
       return;
     }
-    const pts = visible.map((t) => coords[t.id]).filter(Boolean);
-    const minX = Math.min(...pts.map((p) => p.x));
-    const minY = Math.min(...pts.map((p) => p.y));
-    const maxX = Math.max(...pts.map((p) => p.x + NODE_W));
-    const maxY = Math.max(...pts.map((p) => p.y + NODE_H));
-    const cw = Math.max(1, maxX - minX);
-    const ch = Math.max(1, maxY - minY);
-    const rect = stage.getBoundingClientRect();
-    const pad = 40;
-    const nextZoom = Math.max(0.62, Math.min(1.15, Math.min((rect.width - pad * 2) / cw, (rect.height - pad * 2) / ch)));
-    setZoom(nextZoom);
-    setPan({
-      x: (rect.width - cw * nextZoom) / 2 - minX * nextZoom,
-      y: (rect.height - ch * nextZoom) / 2 - minY * nextZoom,
-    });
-  }, [visible, coords]);
+    const minX = Math.min(...nodes.map((n) => n.x - n.r));
+    const maxX = Math.max(...nodes.map((n) => n.x + n.r));
+    const minY = Math.min(...nodes.map((n) => n.y - n.r));
+    const maxY = Math.max(...nodes.map((n) => n.y + n.r));
+    const cw = Math.max(80, maxX - minX);
+    const ch = Math.max(80, maxY - minY);
+    const pad = 56;
+    const s = Math.max(0.42, Math.min(1.35, Math.min((shell.clientWidth - pad * 2) / cw, (shell.clientHeight - pad * 2) / ch)));
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    targetCamRef.current = { x: -cx * s, y: -cy * s, scale: s };
+  }, []);
 
-  useEffect(() => {
-    const id = requestAnimationFrame(fitView);
-    return () => cancelAnimationFrame(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folderFilter, graphMode]);
+  const reheat = useCallback(() => {
+    alphaRef.current = 0.95;
+    for (const n of nodesRef.current) {
+      n.vx += (Math.random() - 0.5) * 2.4;
+      n.vy += (Math.random() - 0.5) * 2.4;
+    }
+  }, []);
 
-  const screenToWorld = (clientX: number, clientY: number) => {
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
+  const zoomBy = useCallback((factor: number) => {
+    const next = Math.min(3.5, Math.max(0.32, targetCamRef.current.scale * factor));
+    const ratio = next / targetCamRef.current.scale;
+    targetCamRef.current.x *= ratio;
+    targetCamRef.current.y *= ratio;
+    targetCamRef.current.scale = next;
+  }, []);
+
+  const screenToWorld = (sx: number, sy: number) => {
+    const canvas = canvasRef.current;
+    const W = canvas?.clientWidth || 720;
+    const H = canvas?.clientHeight || 480;
+    const cam = camRef.current;
     return {
-      x: (clientX - rect.left - pan.x) / zoom,
-      y: (clientY - rect.top - pan.y) / zoom,
+      x: (sx - W / 2 - cam.x) / cam.scale,
+      y: (sy - H / 2 - cam.y) / cam.scale,
     };
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
+  const pickNode = (sx: number, sy: number): SimNode | null => {
+    const w = screenToWorld(sx, sy);
+    const nodes = nodesRef.current;
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      const dx = w.x - n.x;
+      const dy = w.y - n.y;
+      const hitR = n.r + 10;
+      if (dx * dx + dy * dy <= hitR * hitR) return n;
+    }
+    return null;
+  };
+
+  // Main 60fps force-directed physics + canvas render loop (matching TAA FloatingGraph)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    let lastZoomReport = 0;
+
+    const loop = (now: number) => {
+      const dt = (now - lastTs) / 1000;
+      lastTs = now;
+      const canvas = canvasRef.current;
+      const shell = shellRef.current;
+      if (canvas && shell) {
+        const dpr = window.devicePixelRatio || 1;
+        const W = Math.max(1, shell.clientWidth);
+        const H = Math.max(1, shell.clientHeight);
+        if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
+          canvas.width = Math.floor(W * dpr);
+          canvas.height = Math.floor(H * dpr);
+        }
+
+        const step = Math.min(1.5, Math.max(0.25, dt * 60));
+        timeRef.current += 0.008 * step;
+
+        // Snappy, non-sluggish camera easing
+        const cam = camRef.current;
+        const target = targetCamRef.current;
+        const camEase = 1 - Math.pow(0.72, step);
+        cam.x += (target.x - cam.x) * camEase;
+        cam.y += (target.y - cam.y) * camEase;
+        cam.scale += (target.scale - cam.scale) * camEase;
+        if (Math.abs(target.x - cam.x) < 0.05) cam.x = target.x;
+        if (Math.abs(target.y - cam.y) < 0.05) cam.y = target.y;
+        if (Math.abs(target.scale - cam.scale) < 0.0005) cam.scale = target.scale;
+        if (now - lastZoomReport > 100) {
+          const pct = Math.round(cam.scale * 100);
+          setZoomPct((prev) => (prev === pct ? prev : pct));
+          lastZoomReport = now;
+        }
+
+        // Crisp cooling physics that settles cleanly to stillness
+        const minAlpha = floatingRef.current ? 0.04 : 0;
+        const nextAlpha = alphaRef.current * Math.pow(0.96, step);
+        alphaRef.current = nextAlpha < 0.004 && minAlpha === 0 ? 0 : Math.max(minAlpha, nextAlpha);
+        const alpha = alphaRef.current;
+        const nodes = nodesRef.current;
+        const edges = edgesRef.current;
+        const N = nodes.length;
+        const repulsion = 5200;
+        const gravity = 0.02;
+        const damping = Math.pow(0.76, step);
+        const maxSpeed = 6.5;
+
+        if (alpha > 0) {
+          for (let i = 0; i < N; i++) {
+            const a = nodes[i];
+            a.vx += -a.x * gravity * alpha * step;
+            a.vy += -a.y * gravity * alpha * step;
+
+            if (floatingRef.current) {
+              a.vx += Math.sin(timeRef.current * 0.85 + a.phase) * 0.012 * step;
+              a.vy += Math.cos(timeRef.current * 0.7 + a.phase) * 0.012 * step;
+            }
+
+            for (let j = i + 1; j < N; j++) {
+              const b = nodes[j];
+              const dx = a.x - b.x;
+              const dy = a.y - b.y;
+              const distSqRaw = dx * dx + dy * dy;
+              const dist2 = distSqRaw + 1200;
+              const minDist = a.r + b.r + 58;
+              if (distSqRaw < 95000 || distSqRaw < minDist * minDist * 3.5) {
+                const dist = Math.sqrt(dist2);
+                let f = (repulsion / dist2) * alpha;
+                const realDist = Math.sqrt(distSqRaw) || 1;
+                if (realDist < minDist) {
+                  f += ((minDist - realDist) / minDist) * 0.65;
+                }
+                const fx = (dx / dist) * f * step;
+                const fy = (dy / dist) * f * step;
+                a.vx += fx;
+                a.vy += fy;
+                b.vx -= fx;
+                b.vy -= fy;
+              }
+            }
+          }
+
+          for (let i = 0; i < edges.length; i++) {
+            const e = edges[i];
+            const dx = e.b.x - e.a.x;
+            const dy = e.b.y - e.a.y;
+            const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+            const ideal = 148;
+            const k = 0.028 * alpha;
+            const f = (dist - ideal) * k * step;
+            const fx = (dx / dist) * f;
+            const fy = (dy / dist) * f;
+            e.a.vx += fx;
+            e.a.vy += fy;
+            e.b.vx -= fx;
+            e.b.vy -= fy;
+          }
+
+          for (let i = 0; i < N; i++) {
+            const n = nodes[i];
+            if (n === dragNodeRef.current) continue;
+            n.vx *= damping;
+            n.vy *= damping;
+            const speed = Math.hypot(n.vx, n.vy);
+            if (speed > maxSpeed) {
+              const s = maxSpeed / speed;
+              n.vx *= s;
+              n.vy *= s;
+            }
+            if (speed > 0.01) {
+              n.x += n.vx * step;
+              n.y += n.vy * step;
+            } else {
+              n.vx = 0;
+              n.vy = 0;
+            }
+          }
+        }
+
+        // Draw frame
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const pal = readThemePalette();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.save();
+          ctx.translate(W / 2 + cam.x, H / 2 + cam.y);
+          ctx.scale(cam.scale, cam.scale);
+
+          const focusId = hoveredIdRef.current ?? selectedIdRef.current;
+          const neighbors = focusId ? adjRef.current.get(focusId) : null;
+          const term = searchRef.current;
+
+          // Hairline edges with crisp opacity lerp
+          for (let i = 0; i < edges.length; i++) {
+            const e = edges[i];
+            const isHot = focusId && (e.a.id === focusId || e.b.id === focusId);
+            const targetOp = focusId ? (isHot ? 0.85 : 0.05) : 0.36;
+            e.opacity += (targetOp - e.opacity) * 0.22;
+
+            ctx.beginPath();
+            ctx.moveTo(e.a.x, e.a.y);
+            ctx.lineTo(e.b.x, e.b.y);
+            ctx.strokeStyle = isHot ? pal.accent : pal.border;
+            ctx.globalAlpha = e.opacity;
+            ctx.lineWidth = (isHot ? 1.75 : 0.9) / Math.max(0.7, Math.sqrt(cam.scale));
+            ctx.stroke();
+
+            if (isHot) {
+              const dx = e.b.x - e.a.x;
+              const dy = e.b.y - e.a.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const arrowPad = e.b.r + 5;
+              const ax = e.b.x - (dx / d) * arrowPad;
+              const ay = e.b.y - (dy / d) * arrowPad;
+              const ang = Math.atan2(dy, dx);
+              const size = 5.2 / Math.max(0.75, Math.sqrt(cam.scale));
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(ax - size * Math.cos(ang - 0.52), ay - size * Math.sin(ang - 0.52));
+              ctx.lineTo(ax - size * Math.cos(ang + 0.52), ay - size * Math.sin(ang + 0.52));
+              ctx.closePath();
+              ctx.fillStyle = pal.accent;
+              ctx.fill();
+            }
+          }
+          ctx.globalAlpha = 1;
+
+          // Refined Obsidian-style nodes
+          const labelQueue: { n: SimNode; isFocus: boolean; isMatch: boolean; isNeighbor: boolean }[] = [];
+          for (let i = 0; i < N; i++) {
+            const n = nodes[i];
+            const isMatch = Boolean(term && n.task.title.toLowerCase().includes(term));
+            const isFocus = focusId === n.id;
+            const isNeighbor = Boolean(neighbors && neighbors.has(n.id));
+            const dim = Boolean(focusId && !isFocus && !isNeighbor);
+            const targetOp = dim ? 0.14 : n.task.status === 'done' ? 0.58 : 1;
+            n.opacity += (targetOp - n.opacity) * 0.22;
+
+            ctx.globalAlpha = n.opacity;
+            if (isFocus || isMatch) {
+              ctx.beginPath();
+              ctx.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2);
+              ctx.fillStyle = n.task.status === 'done' ? pal.ok : n.color;
+              ctx.globalAlpha = n.opacity * 0.16;
+              ctx.fill();
+              ctx.globalAlpha = n.opacity;
+            }
+
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, isFocus ? n.r + 1.8 : n.r, 0, Math.PI * 2);
+            ctx.fillStyle = n.task.status === 'done' ? pal.ok : n.color;
+            ctx.fill();
+            ctx.lineWidth = (isFocus || isMatch ? 2 : 1.1) / Math.max(0.75, Math.sqrt(cam.scale));
+            ctx.strokeStyle = pal.panel;
+            ctx.stroke();
+
+            const wantsLabel =
+              isFocus ||
+              isMatch ||
+              isNeighbor ||
+              (!focusId && (cam.scale >= 1.28 || n.deg >= 2));
+            if (!dim && wantsLabel) {
+              labelQueue.push({ n, isFocus, isMatch, isNeighbor });
+            }
+          }
+
+          // Collision-free selective pill labels (zero overlapping text soup)
+          labelQueue.sort((a, b) => {
+            const score = (x: typeof a) =>
+              (x.isFocus ? 1000 : 0) + (x.isMatch ? 500 : 0) + (x.isNeighbor ? 200 : 0) + x.n.deg * 10;
+            return score(b) - score(a);
+          });
+
+          const placed: { x1: number; y1: number; x2: number; y2: number }[] = [];
+          const baseFs = Math.max(9.5, Math.min(12, 11 / Math.sqrt(cam.scale)));
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          for (let i = 0; i < labelQueue.length; i++) {
+            const { n, isFocus, isMatch } = labelQueue[i];
+            const label = n.task.title.length > 24 ? `${n.task.title.slice(0, 23)}…` : n.task.title;
+            const fs = isFocus ? baseFs * 1.06 : baseFs;
+            ctx.font = `${isFocus || isMatch ? '600' : '500'} ${fs}px Vazirmatn, sans-serif`;
+            const tw = ctx.measureText(label).width;
+            const padX = 6 / Math.max(0.8, Math.sqrt(cam.scale));
+            const boxH = fs + 6;
+            const boxW = tw + padX * 2;
+            const cx = n.x;
+            const cy = n.y + n.r + boxH * 0.6 + 4;
+            const rect = { x1: cx - boxW / 2, y1: cy - boxH / 2, x2: cx + boxW / 2, y2: cy + boxH / 2 };
+
+            const collides = !isFocus && placed.some(
+              (p) => rect.x1 < p.x2 + 4 && rect.x2 > p.x1 - 4 && rect.y1 < p.y2 + 3 && rect.y2 > p.y1 - 3
+            );
+            if (collides) continue;
+            placed.push(rect);
+
+            ctx.globalAlpha = n.opacity * 0.88;
+            ctx.fillStyle = pal.panel;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+              ctx.roundRect(rect.x1, rect.y1, boxW, boxH, boxH / 2);
+            } else {
+              ctx.rect(rect.x1, rect.y1, boxW, boxH);
+            }
+            ctx.fill();
+
+            ctx.globalAlpha = n.opacity;
+            ctx.fillStyle = pal.text;
+            ctx.fillText(label, cx, cy);
+          }
+
+          ctx.globalAlpha = 1;
+          ctx.restore();
+        }
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
+
+  // Pointer & touch handlers (pan, drag node, pinch-to-zoom, delayed hover card)
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const factor = e.deltaY < 0 ? 1.08 : 0.92;
-    const nextZoom = Math.max(0.45, Math.min(1.85, zoom * factor));
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const wx = (mx - pan.x) / zoom;
-    const wy = (my - pan.y) / zoom;
-    setZoom(nextZoom);
-    setPan({ x: mx - wx * nextZoom, y: my - wy * nextZoom });
+    const rect = e.currentTarget.getBoundingClientRect();
+    const mx = e.clientX - rect.left - rect.width / 2;
+    const my = e.clientY - rect.top - rect.height / 2;
+    const factor = Math.exp(-e.deltaY * 0.0012);
+    const nextScale = Math.min(3.5, Math.max(0.32, targetCamRef.current.scale * factor));
+    const ratio = nextScale / targetCamRef.current.scale;
+    targetCamRef.current.x = mx - (mx - targetCamRef.current.x) * ratio;
+    targetCamRef.current.y = my - (my - targetCamRef.current.y) * ratio;
+    targetCamRef.current.scale = nextScale;
   };
 
-  const onStagePointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    setSelectedId(null);
-    setExpandedNodeId(null);
-    setPanning({ startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y });
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-  };
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-  const onStagePointerMove = (e: React.PointerEvent) => {
-    if (connecting) {
-      const pt = screenToWorld(e.clientX, e.clientY);
-      setConnecting((prev) => (prev ? { ...prev, x: pt.x, y: pt.y } : null));
+    if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      pinchRef.current = { dist, scale: targetCamRef.current.scale };
+      dragNodeRef.current = null;
+      isPanningRef.current = false;
       return;
     }
-    if (dragNode) {
-      const dx = (e.clientX - dragNode.startX) / zoom;
-      const dy = (e.clientY - dragNode.startY) / zoom;
-      setPositions((prev) => ({
-        ...prev,
-        [dragNode.id]: { x: dragNode.origX + dx, y: dragNode.origY + dy },
-      }));
-      return;
-    }
-    if (panning) {
-      setPan({
-        x: panning.origX + (e.clientX - panning.startX),
-        y: panning.origY + (e.clientY - panning.startY),
-      });
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    downPosRef.current = { x: e.clientX, y: e.clientY };
+    lastPosRef.current = { x: e.clientX, y: e.clientY };
+
+    const hit = pickNode(sx, sy);
+    if (hit) {
+      dragNodeRef.current = hit;
+      alphaRef.current = Math.max(alphaRef.current, 0.28);
+      setHoverCard(null);
+    } else {
+      isPanningRef.current = true;
     }
   };
 
-  const onStagePointerUp = () => {
-    if (connecting && hoverNodeId && hoverNodeId !== connecting.fromId) {
-      onToggleDependency(hoverNodeId, connecting.fromId);
-      setSelectedId(hoverNodeId);
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
-    setConnecting(null);
-    setDragNode(null);
-    setPanning(null);
+
+    if (pointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      const nextScale = Math.min(3.5, Math.max(0.32, pinchRef.current.scale * (dist / pinchRef.current.dist)));
+      targetCamRef.current.scale = nextScale;
+      return;
+    }
+
+    if (dragNodeRef.current) {
+      const dx = (e.clientX - lastPosRef.current.x) / camRef.current.scale;
+      const dy = (e.clientY - lastPosRef.current.y) / camRef.current.scale;
+      dragNodeRef.current.x += dx;
+      dragNodeRef.current.y += dy;
+      dragNodeRef.current.vx = 0;
+      dragNodeRef.current.vy = 0;
+      lastPosRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    if (isPanningRef.current) {
+      const dx = e.clientX - lastPosRef.current.x;
+      const dy = e.clientY - lastPosRef.current.y;
+      targetCamRef.current.x += dx;
+      targetCamRef.current.y += dy;
+      camRef.current.x += dx;
+      camRef.current.y += dy;
+      lastPosRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    if (e.pointerType !== 'mouse') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const hit = pickNode(sx, sy);
+    const prevId = hoveredIdRef.current;
+    hoveredIdRef.current = hit?.id ?? null;
+    e.currentTarget.style.cursor = hit ? 'pointer' : 'grab';
+
+    if (hit?.id !== prevId) {
+      if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+      if (!hit) {
+        setHoverCard(null);
+      } else {
+        const taskSnap = hit.task;
+        const px = Math.min(rect.width - 210, Math.max(12, sx + 14));
+        const py = Math.min(rect.height - 110, Math.max(54, sy - 16));
+        hoverTimerRef.current = window.setTimeout(() => {
+          setHoverCard({ task: taskSnap, x: px, y: py });
+        }, 180);
+      }
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+
+    if (downPosRef.current) {
+      const moved = Math.hypot(e.clientX - downPosRef.current.x, e.clientY - downPosRef.current.y);
+      if (moved < 6) {
+        if (dragNodeRef.current) {
+          setSelectedId(dragNodeRef.current.id);
+        } else if (isPanningRef.current) {
+          setSelectedId(null);
+          setHoverCard(null);
+        }
+      }
+    }
+    dragNodeRef.current = null;
+    isPanningRef.current = false;
+    downPosRef.current = null;
+  };
+
+  const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const hit = pickNode(e.clientX - rect.left, e.clientY - rect.top);
+    if (hit) {
+      const t = hit.task;
+      setSelectedId(t.id);
+      onOpenContextMenu(e.clientX, e.clientY, [
+        {
+          id: 'done',
+          label: t.status === 'done' ? (isFa ? 'برگرداندن به باز' : 'Mark as open') : (isFa ? 'تکمیل کار' : 'Mark as done'),
+          icon: <IconCheck size={14} />,
+          onSelect: () => onToggleDone(t),
+        },
+        {
+          id: 'focus',
+          label: isFa ? 'شروع تمرکز' : 'Start focus',
+          icon: <IconFocus size={14} />,
+          onSelect: () => onFocusTask(t),
+        },
+        {
+          id: 'edit',
+          label: m.tasks.editTask,
+          icon: <IconEdit size={14} />,
+          onSelect: () => onEditTask(t),
+        },
+        {
+          id: 'del',
+          label: m.tasks.delete,
+          icon: <IconTrash size={14} />,
+          danger: true,
+          dividerBefore: true,
+          onSelect: () => onDeleteTask(t),
+        },
+      ]);
+      return;
+    }
+    onOpenContextMenu(e.clientX, e.clientY, [
+      { id: 'new', label: m.tasks.newTask, icon: <IconPlus size={14} />, onSelect: onNewTask },
+      { id: 'fit', label: isFa ? 'بازنشانی نما' : 'Reset view', onSelect: resetView },
+      { id: 'reheat', label: isFa ? 'چیدمان دوباره' : 'Re-layout', onSelect: reheat },
+    ]);
   };
 
   const selected = tasks.find((t) => t.id === selectedId) ?? null;
@@ -317,107 +725,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
     ? tasks.filter((t) => t.id !== selected.id && !selected.dependsOn.includes(t.id))
     : [];
 
-  const edges = useMemo(() => {
-    const visSet = new Set(visible.map((t) => t.id));
-    const list: { key: string; from: Task; to: Task; active: boolean }[] = [];
-    for (const t of visible) {
-      for (const depId of t.dependsOn) {
-        if (!visSet.has(depId)) continue;
-        const from = visible.find((x) => x.id === depId);
-        if (!from) continue;
-        const active = selectedId === t.id || selectedId === from.id || hoverNodeId === t.id || hoverNodeId === from.id;
-        list.push({ key: `${from.id}->${t.id}`, from, to: t, active });
-      }
-    }
-    return list;
-  }, [visible, selectedId, hoverNodeId]);
-
-  const connectedToFocus = useMemo(() => {
-    const focus = hoverNodeId ?? selectedId;
-    if (!focus) return null;
-    const set = new Set<string>([focus]);
-    for (const e of edges) {
-      if (e.from.id === focus || e.to.id === focus) {
-        set.add(e.from.id);
-        set.add(e.to.id);
-      }
-    }
-    return set;
-  }, [hoverNodeId, selectedId, edges]);
-
-  const bezier = (x1: number, y1: number, x2: number, y2: number) => {
-    const dx = Math.max(54, Math.abs(x2 - x1) * 0.48);
-    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-  };
-
-  const openNodeMenu = (e: React.MouseEvent, t: Task) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setSelectedId(t.id);
-    onOpenContextMenu(e.clientX, e.clientY, [
-      {
-        id: 'done',
-        label: t.status === 'done' ? (isFa ? 'برگرداندن به باز' : 'Mark as open') : (isFa ? 'تکمیل کار' : 'Mark as done'),
-        icon: <IconCheck size={14} />,
-        onSelect: () => onToggleDone(t),
-      },
-      {
-        id: 'focus',
-        label: isFa ? 'شروع تمرکز روی این کار' : 'Start focus timer',
-        icon: <IconFocus size={14} />,
-        onSelect: () => onFocusTask(t),
-      },
-      {
-        id: 'edit',
-        label: m.tasks.editTask,
-        icon: <IconEdit size={14} />,
-        onSelect: () => onEditTask(t),
-      },
-      {
-        id: 'clear-deps',
-        label: isFa ? 'حذف پیش‌نیازهای این کار' : 'Clear prerequisites',
-        disabled: t.dependsOn.length === 0,
-        dividerBefore: true,
-        onSelect: () => t.dependsOn.forEach((dep) => onToggleDependency(t.id, dep)),
-      },
-      {
-        id: 'del',
-        label: m.tasks.delete,
-        icon: <IconTrash size={14} />,
-        danger: true,
-        dividerBefore: true,
-        onSelect: () => onDeleteTask(t),
-      },
-    ]);
-  };
-
-  const openCanvasMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    onOpenContextMenu(e.clientX, e.clientY, [
-      {
-        id: 'new',
-        label: m.tasks.newTask,
-        icon: <IconPlus size={14} />,
-        shortcut: 'N',
-        onSelect: onNewTask,
-      },
-      {
-        id: 'auto',
-        label: isFa ? 'چیدمان خودکار گره‌ها' : 'Auto-layout nodes',
-        dividerBefore: true,
-        onSelect: () => {
-          setPositions({});
-          setTimeout(fitView, 30);
-        },
-      },
-      {
-        id: 'fit',
-        label: isFa ? 'تنظیم نما (Fit)' : 'Fit view',
-        onSelect: fitView,
-      },
-    ]);
-  };
-
   return (
     <div className="page-stack">
       <div className="page-head">
@@ -425,7 +732,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           <h1>{m.graph.title}</h1>
           <p className="muted">{m.graph.subtitle}</p>
         </div>
-        <div className="row-gap">
+        <div className="inline-actions g-head-actions">
           <SlidingTabs
             value={graphMode}
             onChange={(v) => setGraphMode(v as 'all' | 'linked')}
@@ -434,17 +741,15 @@ export const GraphView: React.FC<GraphViewProps> = ({
               { value: 'linked', label: isFa ? `مرتبط (${num(linkedSet.size, lang)})` : `Linked (${linkedSet.size})` },
             ]}
           />
-          <div style={{ minWidth: 168 }}>
-            <CustomSelect
-              value={folderFilter}
-              onChange={setFolderFilter}
-              options={[
-                { value: 'all', label: m.graph.allFolders },
-                { value: 'none', label: m.tasks.noFolder },
-                ...folders.map((f) => ({ value: f.id, label: f.name, color: f.color })),
-              ]}
-            />
-          </div>
+          <CustomSelect
+            value={folderFilter}
+            onChange={setFolderFilter}
+            options={[
+              { value: 'all', label: m.graph.allFolders },
+              { value: 'none', label: m.tasks.noFolder },
+              ...folders.map((f) => ({ value: f.id, label: f.name, color: f.color })),
+            ]}
+          />
           <button type="button" className="btn primary" onClick={onNewTask}>
             <IconPlus size={15} />
             <span>{m.tasks.newTask}</span>
@@ -460,185 +765,95 @@ export const GraphView: React.FC<GraphViewProps> = ({
         </div>
       ) : (
         <div className="graph-layout">
-          <div
-            ref={stageRef}
-            className="g-canvas-shell"
-            onWheel={handleWheel}
-            onPointerDown={onStagePointerDown}
-            onPointerMove={onStagePointerMove}
-            onPointerUp={onStagePointerUp}
-            onPointerLeave={onStagePointerUp}
-            onContextMenu={openCanvasMenu}
-          >
-            <div className="g-toolbar" onPointerDown={(e) => e.stopPropagation()}>
-              <button type="button" className="g-tb-btn" onClick={() => setZoom((z) => Math.max(0.45, z - 0.12))}>−</button>
-              <span className="g-tb-zoom mono">{Math.round(zoom * 100)}%</span>
-              <button type="button" className="g-tb-btn" onClick={() => setZoom((z) => Math.min(1.85, z + 0.12))}>+</button>
+          <div ref={shellRef} className="g-canvas-shell g-force-shell">
+            <canvas
+              ref={canvasRef}
+              className="g-force-canvas"
+              onWheel={handleWheel}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onPointerLeave={() => {
+                hoveredIdRef.current = null;
+                if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+                setHoverCard(null);
+              }}
+              onContextMenu={handleContextMenu}
+            />
+
+            <div className="g-toolbar">
+              <button type="button" className="g-tb-btn" onClick={() => zoomBy(0.84)} aria-label="Zoom out">−</button>
+              <span className="g-tb-zoom mono">{zoomPct}%</span>
+              <button type="button" className="g-tb-btn" onClick={() => zoomBy(1.18)} aria-label="Zoom in">+</button>
               <span className="g-tb-sep" />
-              <button type="button" className="g-tb-btn text" onClick={fitView}>{isFa ? 'فیت' : 'Fit'}</button>
+              <button type="button" className="g-tb-btn text" onClick={resetView}>{isFa ? 'فیت' : 'Fit'}</button>
+              <button type="button" className="g-tb-btn text" onClick={reheat}>{isFa ? 'چیدمان' : 'Relax'}</button>
               <button
                 type="button"
-                className="g-tb-btn text"
-                onClick={() => {
-                  setPositions({});
-                  setTimeout(fitView, 30);
-                }}
+                className={`g-tb-btn text ${floating ? 'is-on' : ''}`}
+                onClick={() => setFloating((v) => !v)}
               >
-                {isFa ? 'مرتب‌سازی' : 'Auto'}
+                {isFa ? 'شناور' : 'Float'}
               </button>
             </div>
 
-            <div className="g-hint">
-              {isFa
-                ? 'برای اتصال، نقطه کنار کارت را به کارت بعدی بکشید · اسکرول برای زوم · راست‌کلیک برای منو'
-                : 'Drag a side port to connect · Scroll to zoom · Right-click for menu'}
+            <div className="g-search-pill">
+              <IconSearch size={13} />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={isFa ? 'یافتن کار…' : 'Find task…'}
+              />
             </div>
 
-            <div
-              className="g-world"
-              style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}
-            >
-              <svg className="g-edges-svg" width="1" height="1" overflow="visible">
-                <defs>
-                  <marker id="ge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-                    <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--muted)" />
-                  </marker>
-                  <marker id="ge-arrow-act" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                    <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="var(--accent)" />
-                  </marker>
-                </defs>
+            <div className="g-hud mono">
+              {num(visible.length, lang)} {isFa ? 'گره' : 'nodes'} · {num(edgesRef.current.length, lang)} {isFa ? 'پیوند' : 'links'}
+            </div>
 
-                {edges.map(({ key, from, to, active }) => {
-                  const a = coords[from.id];
-                  const b = coords[to.id];
-                  if (!a || !b) return null;
-                  const x1 = a.x + NODE_W / 2;
-                  const y1 = a.y + NODE_H / 2;
-                  const x2 = b.x + NODE_W / 2;
-                  const y2 = b.y + NODE_H / 2;
-                  const d = bezier(x1, y1, x2, y2);
-                  const isHov = hoverEdge === key;
-                  return (
-                    <g key={key} className="g-edge-group">
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke="transparent"
-                        strokeWidth={14}
-                        style={{ cursor: 'pointer', pointerEvents: 'stroke' }}
-                        onMouseEnter={() => setHoverEdge(key)}
-                        onMouseLeave={() => setHoverEdge(null)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleDependency(to.id, from.id);
-                        }}
-                      />
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke={isHov ? 'var(--danger)' : active ? 'var(--accent)' : 'var(--border-2)'}
-                        strokeWidth={isHov ? 2.6 : active ? 2.3 : 1.6}
-                        strokeDasharray={isHov ? '5 3' : undefined}
-                        markerEnd={active ? 'url(#ge-arrow-act)' : 'url(#ge-arrow)'}
-                        opacity={active || isHov ? 1 : connectedToFocus ? 0.35 : 0.8}
-                        style={{ transition: 'stroke 180ms ease, opacity 180ms ease', pointerEvents: 'none' }}
-                      />
-                    </g>
-                  );
-                })}
+            {hoverCard && (
+              <div
+                className="g-hover-card"
+                style={{ left: hoverCard.x, top: hoverCard.y }}
+                aria-hidden="true"
+              >
+                <div className="g-hc-title" dir="auto">{hoverCard.task.title}</div>
+                <div className="g-hc-meta mono">
+                  <span>E{num(hoverCard.task.energy, lang)} · {num(hoverCard.task.estimate, lang)}m</span>
+                  <span>{hoverCard.task.status === 'done' ? (isFa ? 'انجام‌شده' : 'Done') : (isFa ? 'باز' : 'Open')}</span>
+                </div>
+              </div>
+            )}
 
-                {connecting && coords[connecting.fromId] && (
-                  <path
-                    d={bezier(
-                      coords[connecting.fromId].x + NODE_W,
-                      coords[connecting.fromId].y + NODE_H / 2,
-                      connecting.x,
-                      connecting.y,
-                    )}
-                    fill="none"
-                    stroke="var(--accent)"
-                    strokeWidth={2.2}
-                    strokeDasharray="5 4"
-                    markerEnd="url(#ge-arrow-act)"
-                    style={{ pointerEvents: 'none' }}
-                  />
-                )}
-              </svg>
-
-              {visible.map((t) => {
-                const c = coords[t.id] ?? { x: 48, y: 48 };
-                const isSel = t.id === selectedId;
-                const isExpanded = expandedNodeId === t.id || isSel;
-                const isDim = connectedToFocus && !connectedToFocus.has(t.id) && !connecting;
-                const folder = folderOf(t.folderId);
-                const col = folder?.color ?? 'var(--accent)';
-                const inCount = t.dependsOn.length;
-                const outCount = tasks.filter((x) => x.dependsOn.includes(t.id)).length;
-                const degree = inCount + outCount;
-                const dotSize = Math.min(34, 18 + degree * 4);
-
-                return (
-                  <div
-                    key={t.id}
-                    className={`g-obs-node ${isSel ? 'selected' : ''} ${isExpanded ? 'expanded' : ''} ${t.status === 'done' ? 'done' : ''} ${isDim ? 'dimmed' : ''} ${connecting && hoverNodeId === t.id && connecting.fromId !== t.id ? 'drop-link' : ''}`}
-                    style={{
-                      transform: `translate3d(${c.x + NODE_W / 2}px, ${c.y + NODE_H / 2}px, 0)`,
-                      ['--node-color' as string]: col,
-                      ['--dot-size' as string]: `${dotSize}px`,
-                    }}
-                    onMouseEnter={() => scheduleExpand(t.id)}
-                    onMouseLeave={() => cancelExpand(t.id)}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0) return;
-                      e.stopPropagation();
-                      setSelectedId(t.id);
-                      setExpandedNodeId(t.id);
-                      setDragNode({ id: t.id, startX: e.clientX, startY: e.clientY, origX: c.x, origY: c.y });
-                    }}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      onEditTask(t);
-                    }}
-                    onContextMenu={(e) => openNodeMenu(e, t)}
-                  >
-                    <div className="g-obs-dot" aria-hidden="true">
-                      {t.status === 'done' && <IconCheck size={10} />}
-                    </div>
-                    <span className="g-obs-label" dir="auto">{t.title}</span>
-
-                    <div className="g-obs-popover" role="region" aria-label={t.title}>
-                      <span className="g-node-stripe" aria-hidden="true" />
-                      <div className="g-node-top">
-                        <span className="g-node-title" dir="auto">{t.title}</span>
-                        {t.status === 'done' && (
-                          <span className="g-done-dot" title="done">
-                            <IconCheck size={10} />
-                          </span>
-                        )}
-                      </div>
-                      <div className="g-node-meta">
-                        <span className="mono">E{num(t.energy, lang)} · {num(t.estimate, lang)}m</span>
-                        {(inCount > 0 || outCount > 0) && (
-                          <span className="g-node-links mono">
-                            {inCount > 0 ? `←${inCount}` : ''} {outCount > 0 ? `→${outCount}` : ''}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="g-port g-port-out"
-                        title={isFa ? 'برای اتصال بکشید' : 'Drag to connect'}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          const pt = screenToWorld(e.clientX, e.clientY);
-                          setConnecting({ fromId: t.id, x: pt.x, y: pt.y });
-                        }}
-                      />
-                    </div>
+            {selected && (
+              <div className="g-mobile-card" role="region" aria-label={selected.title}>
+                <div className="g-mc-head">
+                  <div className="g-mc-title-wrap">
+                    <span className="g-mc-dot" style={{ background: folderOf(selected.folderId)?.color ?? 'var(--accent)' }} />
+                    <strong dir="auto">{selected.title}</strong>
                   </div>
-                );
-              })}
-            </div>
+                  <button type="button" className="icon-btn sm" onClick={() => setSelectedId(null)} aria-label="Close">
+                    <IconClose size={14} />
+                  </button>
+                </div>
+                <div className="g-mc-actions">
+                  <span className="chip mono">E{num(selected.energy, lang)} · {num(selected.estimate, lang)}m</span>
+                  <button type="button" className="btn sm" onClick={() => onToggleDone(selected)}>
+                    <IconCheck size={13} />
+                    <span>{selected.status === 'done' ? (isFa ? 'باز' : 'Open') : (isFa ? 'انجام' : 'Done')}</span>
+                  </button>
+                  <button type="button" className="btn sm" onClick={() => onFocusTask(selected)}>
+                    <IconFocus size={13} />
+                    <span>{isFa ? 'تمرکز' : 'Focus'}</span>
+                  </button>
+                  <button type="button" className="btn primary sm" onClick={() => onEditTask(selected)}>
+                    <IconEdit size={13} />
+                    <span>{m.tasks.editTask}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <aside className="panel graph-inspector">
@@ -657,68 +872,71 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   </div>
                 </div>
 
-                <div className="g-sec">
-                  <div className="g-sec-title">{m.graph.dependsOn}</div>
+                <div className="g-insp-sec">
+                  <span className="muted g-sec-label">{m.graph.dependsOn}</span>
                   {selected.dependsOn.length === 0 ? (
-                    <span className="muted small-empty">—</span>
+                    <span className="muted">—</span>
                   ) : (
-                    <div className="g-chips">
+                    <div className="g-chip-list">
                       {selected.dependsOn.map((depId) => {
-                        const dep = tasks.find((x) => x.id === depId);
+                        const dep = tasks.find((t) => t.id === depId);
                         if (!dep) return null;
                         return (
-                          <div key={depId} className="g-link-row">
-                            <span dir="auto" className="g-link-title">{dep.title}</span>
-                            <button
-                              type="button"
-                              className="icon-btn sm-icon"
-                              aria-label={m.graph.removeLink}
-                              onClick={() => onToggleDependency(selected.id, depId)}
-                            >
-                              <IconClose size={13} />
-                            </button>
-                          </div>
+                          <button
+                            key={depId}
+                            type="button"
+                            className="chip"
+                            onClick={() => onToggleDependency(selected.id, depId)}
+                            title={isFa ? 'حذف وابستگی' : 'Remove dependency'}
+                          >
+                            <span dir="auto">{dep.title}</span>
+                            <IconClose size={11} />
+                          </button>
                         );
                       })}
                     </div>
                   )}
+                  {availablePrereqs.length > 0 && (
+                    <div className="g-add-dep">
+                      <CustomSelect
+                        value={linkTarget}
+                        onChange={setLinkTarget}
+                        placeholder={isFa ? 'افزودن پیش‌نیاز' : 'Add prerequisite'}
+                        options={[
+                          { value: '', label: isFa ? 'افزودن پیش‌نیاز' : 'Add prerequisite' },
+                          ...availablePrereqs.map((t) => ({ value: t.id, label: t.title })),
+                        ]}
+                      />
+                      <button
+                        type="button"
+                        className="btn sm primary"
+                        disabled={!linkTarget}
+                        onClick={() => {
+                          if (!linkTarget) return;
+                          onToggleDependency(selected.id, linkTarget);
+                          setLinkTarget('');
+                        }}
+                      >
+                        <IconPlus size={13} />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {availablePrereqs.length > 0 && (
-                  <div className="g-sec">
-                    <div className="g-sec-title">{m.graph.addLink}</div>
-                    <CustomSelect
-                      value={linkTarget}
-                      placeholder={m.graph.noLink}
-                      onChange={(val) => {
-                        if (!val) return;
-                        onToggleDependency(selected.id, val);
-                        setLinkTarget('');
-                      }}
-                      options={availablePrereqs.map((t) => ({
-                        value: t.id,
-                        label: t.title,
-                        color: folderOf(t.folderId)?.color ?? 'var(--accent)',
-                      }))}
-                    />
-                  </div>
-                )}
-
-                <div className="g-sec">
-                  <div className="g-sec-title">{m.graph.blocks}</div>
+                <div className="g-insp-sec">
+                  <span className="muted g-sec-label">{m.graph.blocks}</span>
                   {blockedBySelected.length === 0 ? (
-                    <span className="muted small-empty">—</span>
+                    <span className="muted">—</span>
                   ) : (
-                    <div className="g-chips">
-                      {blockedBySelected.map((bt) => (
+                    <div className="g-chip-list">
+                      {blockedBySelected.map((b) => (
                         <button
-                          key={bt.id}
+                          key={b.id}
                           type="button"
-                          className="g-link-row clickable"
-                          onClick={() => setSelectedId(bt.id)}
+                          className="chip"
+                          onClick={() => setSelectedId(b.id)}
                         >
-                          <span dir="auto" className="g-link-title">{bt.title}</span>
-                          <span className="mono muted">E{num(bt.energy, lang)}</span>
+                          <span dir="auto">{b.title}</span>
                         </button>
                       ))}
                     </div>

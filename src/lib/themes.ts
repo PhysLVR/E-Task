@@ -186,7 +186,7 @@ export function applyTheme(
   if (meta) {
     const colorMap: Record<ThemePresetId, Record<ThemeMode, string>> = {
       paper: { light: '#faf7f0', dark: '#261f18' },
-      neumorph: { light: '#efeae2', dark: '#141312' },
+      neumorph: { light: '#ebeff3', dark: '#141312' },
       glass: { dark: '#0b1220', light: '#e8eff9' },
       minimal: { light: '#fafafa', dark: '#0a0a0c' },
     };

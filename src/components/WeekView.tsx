@@ -89,40 +89,41 @@ export const WeekView: React.FC<WeekViewProps> = ({
   };
 
   return (
-    <div className="view-stack">
-      <div className="section-head">
+    <div className="page-stack week-page">
+      <div className="page-head">
         <div>
-          <h1 className="page-title">{lang === 'fa' ? 'برنامه هفتگی' : 'Weekly planner'}</h1>
-          <p className="page-subtitle">
+          <h1>{lang === 'fa' ? 'برنامه هفتگی' : 'Weekly planner'}</h1>
+          <p className="muted">
             {lang === 'fa'
               ? 'کارها را بین روزهای هفته بکش و رها کن تا بار انرژی متعادل بماند.'
               : 'Drag tasks across days to keep your daily energy load balanced.'}
           </p>
         </div>
-        <div className="week-nav">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setWeekOffset((v) => v - 1)}
-            aria-label={lang === 'fa' ? 'هفته قبل' : 'Previous week'}
-          >
-            {lang === 'fa' ? <IconChevronRight size={15} /> : <IconChevronLeft size={15} />}
-          </button>
-          <button type="button" className="btn btn-sm" onClick={() => setWeekOffset(0)}>
-            {lang === 'fa' ? 'این هفته' : 'This week'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setWeekOffset((v) => v + 1)}
-            aria-label={lang === 'fa' ? 'هفته بعد' : 'Next week'}
-          >
-            {lang === 'fa' ? <IconChevronLeft size={15} /> : <IconChevronRight size={15} />}
-          </button>
+        <div className="week-nav-wrap">
+          <span className="week-range-pill">{weekRangeLabel}</span>
+          <div className="week-nav">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setWeekOffset((v) => v - 1)}
+              aria-label={lang === 'fa' ? 'هفته قبل' : 'Previous week'}
+            >
+              {lang === 'fa' ? <IconChevronRight size={15} /> : <IconChevronLeft size={15} />}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setWeekOffset(0)}>
+              {lang === 'fa' ? 'این هفته' : 'This week'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setWeekOffset((v) => v + 1)}
+              aria-label={lang === 'fa' ? 'هفته بعد' : 'Next week'}
+            >
+              {lang === 'fa' ? <IconChevronLeft size={15} /> : <IconChevronRight size={15} />}
+            </button>
+          </div>
         </div>
       </div>
-
-      <div className="week-range-pill">{weekRangeLabel}</div>
 
       <div className="week-grid">
         {days.map((day) => {
@@ -243,20 +244,22 @@ export const WeekView: React.FC<WeekViewProps> = ({
                     onBlur={() => submitQuick(day.date)}
                   />
                 ) : (
-                  <button
-                    type="button"
-                    className="week-add-btn"
-                    onClick={() => {
-                      setAddingDate(day.date);
-                      setDraftTitle('');
-                    }}
-                  >
-                    <IconPlus size={13} />
-                    <span>{lang === 'fa' ? 'افزودن' : 'Add'}</span>
+                  <>
                     {day.totalMinutes > 0 && (
-                      <small className="week-foot-min">{formatMinutes(day.totalMinutes, lang)}</small>
+                      <div className="week-foot-min">{formatMinutes(day.totalMinutes, lang)}</div>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      className="week-add-btn"
+                      onClick={() => {
+                        setAddingDate(day.date);
+                        setDraftTitle('');
+                      }}
+                    >
+                      <IconPlus size={13} />
+                      <span>{lang === 'fa' ? 'افزودن' : 'Add'}</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
