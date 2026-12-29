@@ -42,6 +42,12 @@ interface SettingsModalProps {
   onRestoreBackup: (incoming: AppState, mode: 'merge' | 'replace') => void;
   onResetDemo: () => void;
   onClearAll: () => void;
+  driveSignedIn: boolean;
+  driveBusy: boolean;
+  cloudEmail?: string | null;
+  onDriveSignIn: () => void;
+  onDriveSync: () => void;
+  onDriveSignOut: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -125,12 +131,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRestoreBackup,
   onResetDemo,
   onClearAll,
+  driveSignedIn,
+  driveBusy,
+  cloudEmail,
+  onDriveSignIn,
+  onDriveSync,
+  onDriveSignOut,
   onToast,
 }) => {
   const { settings } = state;
   const m = getMessages(settings.lang);
   const isFa = settings.lang === 'fa';
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)').matches : false,
+  );
+  const [shouldRender, setShouldRender] = useState(open);
+  const [isClosing, setIsClosing] = useState(false);
   const [section, setSection] = useState<SectionId>('themes');
+  const [mobileInSection, setMobileInSection] = useState(false);
   const [subPage, setSubPage] = useState<SubPageId>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [aiStatus, setAiStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
@@ -168,10 +186,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     [section],
   );
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 900px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setShouldRender(true);
+      setIsClosing(false);
+      return;
+    }
+    if (!shouldRender) return;
+    setIsClosing(true);
+    const timer = window.setTimeout(() => {
+      setShouldRender(false);
+      setIsClosing(false);
+      setSubPage(null);
+      setMobileInSection(false);
+    }, isMobile ? 270 : 180);
+    return () => window.clearTimeout(timer);
+  }, [open, shouldRender, isMobile]);
+
   useLayoutEffect(() => {
     if (!open) {
       mountedRef.current = false;
-      setSubPage(null);
       setPill((prev) => ({ ...prev, ready: false, animate: false }));
       return;
     }
@@ -208,7 +251,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
   }, []);
 
-  if (!open) return null;
+  if (!shouldRender) return null;
 
   const activePreset = THEME_PRESETS.find((p) => p.id === settings.preset) ?? THEME_PRESETS[0];
   const todayIso = isoDate();
@@ -268,13 +311,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const sections: { id: SectionId; label: string; icon: React.ReactNode }[] = [
-    { id: 'themes', label: m.settings.tabs.themes, icon: <IconPalette size={16} /> },
-    { id: 'locale', label: m.settings.tabs.locale, icon: <IconGlobe size={16} /> },
-    { id: 'rhythm', label: m.settings.tabs.rhythm, icon: <IconSliders size={16} /> },
-    { id: 'intelligence', label: m.settings.tabs.intelligence, icon: <IconSpark size={16} /> },
-    { id: 'account', label: isFa ? 'حساب و همگام‌سازی' : 'Account & sync', icon: <IconGlobe size={16} /> },
-    { id: 'storage', label: m.settings.tabs.storage, icon: <IconArchive size={16} /> },
+  const sections: { id: SectionId; label: string; summary: string; icon: React.ReactNode }[] = [
+    {
+      id: 'themes',
+      label: m.settings.tabs.themes,
+      summary: `${isFa ? activePreset.labelFa : activePreset.labelEn} · ${settings.mode === 'dark' ? m.settings.appearance.dark : m.settings.appearance.light}`,
+      icon: <IconPalette size={17} />,
+    },
+    {
+      id: 'locale',
+      label: m.settings.tabs.locale,
+      summary: `${settings.lang === 'fa' ? 'فارسی' : 'English'} · ${settings.calendar === 'jalali' ? m.settings.locale.jalali : m.settings.locale.gregorian}`,
+      icon: <IconGlobe size={17} />,
+    },
+    {
+      id: 'rhythm',
+      label: m.settings.tabs.rhythm,
+      summary: `${num(settings.dailyGoalTasks, settings.lang)} ${isFa ? 'کار روزانه' : 'tasks/day'} · ${num(settings.startHour, settings.lang)}:00`,
+      icon: <IconSliders size={17} />,
+    },
+    {
+      id: 'intelligence',
+      label: m.settings.tabs.intelligence,
+      summary:
+        settings.aiProvider === 'none'
+          ? m.settings.ai.none
+          : settings.aiProvider === 'gemini'
+            ? m.settings.ai.gemini
+            : m.settings.ai.openai,
+      icon: <IconSpark size={17} />,
+    },
+    {
+      id: 'account',
+      label: isFa ? 'حساب و همگام‌سازی' : 'Account & sync',
+      summary: driveSignedIn
+        ? (isFa ? 'متصل به گوگل‌درایو' : 'Drive connected')
+        : settings.driveClientId?.trim()
+          ? (isFa ? 'آماده ورود' : 'Ready to sign in')
+          : (isFa ? 'متصل نشده' : 'Not linked'),
+      icon: <IconGlobe size={17} />,
+    },
+    {
+      id: 'storage',
+      label: m.settings.tabs.storage,
+      summary: settings.lastBackupAt
+        ? `${isFa ? 'آخرین بکاپ: ' : 'Last backup: '}${formatDateLabel(isoDate(new Date(settings.lastBackupAt)), settings.calendar, settings.lang)}`
+        : (isFa ? 'بکاپ و خروجی JSON / CSV' : 'JSON / CSV backup & export'),
+      icon: <IconArchive size={17} />,
+    },
   ];
 
   const activeSectionMeta = sections.find((s) => s.id === section) ?? sections[0];
@@ -294,11 +378,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const selectSection = (id: SectionId) => {
     setSection(id);
     setSubPage(null);
+    if (isMobile) setMobileInSection(true);
+  };
+
+  const showMobileRoot = isMobile && !mobileInSection;
+  const canGoBack = Boolean(subPage) || (isMobile && mobileInSection);
+  const headerTitle = showMobileRoot
+    ? m.settings.title
+    : subPage
+      ? subPageTitles[subPage]
+      : activeSectionMeta.label;
+
+  const handleBack = () => {
+    if (subPage) {
+      setSubPage(null);
+    } else if (isMobile && mobileInSection) {
+      setMobileInSection(false);
+    }
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="settings-shell" onClick={(e) => e.stopPropagation()}>
+    <div className={`modal-backdrop ${isClosing ? 'is-closing' : ''}`} onClick={onClose} role="dialog" aria-modal="true">
+      <div className={`settings-shell ${showMobileRoot ? 'is-mobile-root' : ''} ${isClosing ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
         <aside className="ss-rail">
           <div className="ss-rail-head">
             <h2>{m.settings.title}</h2>
@@ -340,24 +441,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <section className="ss-main">
           <header className="ss-main-head">
             <div className="ss-head-title">
-              {subPage && (
+              {canGoBack && (
                 <button
                   type="button"
                   className="ss-back-btn"
-                  onClick={() => setSubPage(null)}
+                  onClick={handleBack}
                   aria-label={isFa ? 'بازگشت' : 'Back'}
                 >
                   <BackIcon size={16} />
                 </button>
               )}
-              <h3>{subPage ? subPageTitles[subPage] : activeSectionMeta.label}</h3>
+              <h3>{headerTitle}</h3>
             </div>
             <button type="button" className="icon-btn" onClick={onClose} aria-label={m.settings.close}>
               <IconClose size={17} />
             </button>
           </header>
 
-          <div className={`ss-body ${subPage ? 'is-sub' : ''}`} key={`${section}-${subPage ?? 'root'}`}>
+          <div
+            className={`ss-body ${canGoBack ? 'is-sub' : ''}`}
+            key={showMobileRoot ? 'mobile-root' : `${section}-${subPage ?? 'root'}`}
+          >
+            {showMobileRoot ? (
+              <div className="ss-pane">
+                <div className="ss-rows ss-mobile-list">
+                  {sections.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="ss-row ss-drill ss-section-row"
+                      onClick={() => selectSection(s.id)}
+                    >
+                      <span className="ss-sec-lead">
+                        <span className="ss-sec-icon" aria-hidden="true">{s.icon}</span>
+                        <span className="ss-row-label">
+                          <span className="ss-sec-title">{s.label}</span>
+                          <small className="muted">{s.summary}</small>
+                        </span>
+                      </span>
+                      <ForwardIcon size={16} className="ss-chevron" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
             {section === 'themes' && !subPage && (
               <div className="ss-pane">
                 <div className="theme-strip-wrap">
@@ -759,30 +887,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="ss-rows padded">
                   <div className="ss-row">
                     <div className="ss-row-label">
-                      <span>{isFa ? 'وضعیت همگام‌سازی گوگل‌درایو' : 'Google Drive sync status'}</span>
+                      <span>{isFa ? 'حساب کاربری و همگام‌سازی ابری' : 'Cloud account & sync'}</span>
                       <small className="muted">
-                        {settings.driveClientId?.trim()
-                          ? (isFa ? 'آماده اتصال (ادغام LWW + حذف هوشمند فعال)' : 'Client ID saved (LWW + tombstone merge ready)')
-                          : (isFa ? 'برای اتصال، OAuth Client ID خود را وارد کنید' : 'Enter your OAuth Client ID to enable sign-in')}
+                        {driveBusy
+                          ? (isFa ? 'در حال همگام‌سازی با فضای ابری…' : 'Syncing with cloud…')
+                          : driveSignedIn
+                            ? (cloudEmail ?? (isFa ? 'متصل به حساب گوگل' : 'Connected with Google'))
+                            : (isFa ? 'با حساب گوگل وارد شوید تا کارها بین گوشی و دسکتاپ همگام شوند' : 'Sign in with Google to sync across devices')}
                       </small>
                     </div>
-                    <span className={settings.driveClientId?.trim() ? 'status-ok' : 'muted'}>
-                      {settings.driveClientId?.trim()
-                        ? (isFa ? 'پیکربندی‌شده' : 'Configured')
-                        : (isFa ? 'متصل نشده' : 'Not linked')}
+                    <span className={driveSignedIn ? 'status-ok' : 'muted'}>
+                      {driveBusy
+                        ? (isFa ? 'در حال همگام‌سازی' : 'Syncing…')
+                        : driveSignedIn
+                          ? (isFa ? 'متصل' : 'Connected')
+                          : (isFa ? 'متصل نشده' : 'Not signed in')}
                     </span>
                   </div>
-
-                  <label className="field">
-                    <span>{isFa ? 'شناسه OAuth 2.0 Client ID (گوگل)' : 'Google OAuth 2.0 Client ID'}</span>
-                    <input
-                      type="text"
-                      className="input ltr"
-                      placeholder="OAuth Client ID"
-                      value={settings.driveClientId ?? ''}
-                      onChange={(e) => onUpdateSettings({ driveClientId: e.target.value })}
-                    />
-                  </label>
 
                   <div className="ss-row">
                     <div className="ss-row-label">
@@ -803,40 +924,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
 
                   <div className="inline-actions">
-                    <button
-                      type="button"
-                      className="btn primary sm"
-                      onClick={() => {
-                        if (!settings.driveClientId?.trim()) {
-                          onToast(
-                            isFa
-                              ? 'ابتدا OAuth 2.0 Client ID را از کنسول گوگل بگیرید و اینجا وارد کنید'
-                              : 'Enter your Google OAuth 2.0 Client ID first',
-                          );
-                          return;
-                        }
-                        onToast(
-                          isFa
-                            ? 'شناسه ذخیره شد؛ آداپتور شبکه Google Identity Services را برای ورود زنده وصل کنید'
-                            : 'Client ID saved; attach the Google Identity Services adapter for live sign-in',
-                        );
-                      }}
-                    >
-                      <span>{isFa ? 'ورود با گوگل' : 'Sign in with Google'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => {
-                        onToast(
-                          isFa
-                            ? 'موتور ادغام LWW آماده است — فعلاً می‌توانید با بکاپ JSON همگام‌سازی کنید'
-                            : 'LWW merge engine is ready — use JSON backup to merge between devices for now',
-                        );
-                      }}
-                    >
-                      <span>{isFa ? 'همگام‌سازی اکنون' : 'Sync now'}</span>
-                    </button>
+                    {!driveSignedIn ? (
+                      <button
+                        type="button"
+                        className="btn primary sm"
+                        disabled={driveBusy}
+                        onClick={onDriveSignIn}
+                      >
+                        <span>{driveBusy ? (isFa ? 'در حال ورود…' : 'Signing in…') : (isFa ? 'ورود با گوگل' : 'Sign in with Google')}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn primary sm"
+                          disabled={driveBusy}
+                          onClick={onDriveSync}
+                        >
+                          <span>{driveBusy ? (isFa ? 'در حال همگام‌سازی…' : 'Syncing…') : (isFa ? 'رفرش و همگام‌سازی' : 'Refresh & sync')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={driveBusy}
+                          onClick={onDriveSignOut}
+                        >
+                          <span>{isFa ? 'خروج' : 'Sign out'}</span>
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   <div className="ss-row">
@@ -1027,6 +1143,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               </div>
+            )}
+              </>
             )}
           </div>
         </section>

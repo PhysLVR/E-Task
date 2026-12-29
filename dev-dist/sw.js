@@ -81,13 +81,13 @@ define(['./workbox-dd4885f9'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "registerSW.js",
-    "revision": "3ca0b8505b4bec776b69afdba2768812"
+    "revision": "fe04beab59ab57030de676b1024b8155"
   }, {
-    "url": "index.html",
-    "revision": "0.rj823qk6gj"
+    "url": "/E-Task/index.html",
+    "revision": "0.8t8m1knk8uk"
   }], {});
   workbox.cleanupOutdatedCaches();
-  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/E-Task/index.html"), {
     allowlist: [/^\/$/]
   }));
 

@@ -30,6 +30,14 @@ import { formatDateLabel, formatShortDate } from './lib/calendar';
 import { applyTheme } from './lib/themes';
 import { getMessages } from './lib/i18n';
 import { playChime, sendNotification } from './lib/feedback';
+import {
+  isFirebaseConfigured,
+  signInWithGoogle,
+  signOutCloud,
+  subscribeCloudAuth,
+  syncStateWithCloud,
+  type CloudUser,
+} from './lib/firebaseSync';
 import { BatteryWidget } from './components/BatteryWidget';
 import { SlidingTabs } from './components/SlidingTabs';
 import { TaskModal } from './components/TaskModal';
@@ -93,10 +101,15 @@ export const App: React.FC = () => {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const driveSignedIn = Boolean(cloudUser);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
+  const syncTimer = useRef<number | null>(null);
+  const stateRef = useRef(state);
   const remindedHours = useRef<Set<string>>(new Set());
 
   const today = isoDate();
@@ -117,8 +130,125 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    stateRef.current = state;
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    return subscribeCloudAuth((user) => {
+      setCloudUser(user);
+    });
+  }, []);
+
+  const handleDriveSync = useCallback(
+    async (silent = false) => {
+      if (!isFirebaseConfigured()) {
+        if (!silent) {
+          showToast(
+            lang === 'fa'
+              ? 'فایربیس هنوز پیکربندی نشده است (فایل .env را بررسی کنید)'
+              : 'Firebase is not configured yet (check .env)',
+          );
+          setSettingsOpen(true);
+        }
+        return;
+      }
+      if (!cloudUser) {
+        if (!silent) {
+          showToast(
+            lang === 'fa'
+              ? 'ابتدا با حساب گوگل خود وارد شوید'
+              : 'Please sign in with Google first',
+          );
+        }
+        return;
+      }
+      setDriveBusy(true);
+      try {
+        const merged = await syncStateWithCloud(cloudUser.uid, stateRef.current);
+        setState(merged);
+        if (!silent) {
+          showToast(lang === 'fa' ? 'همگام‌سازی ابری انجام شد' : 'Synced with cloud');
+        }
+      } catch (err) {
+        if (!silent) {
+          const detail = err instanceof Error ? err.message : '';
+          showToast(
+            lang === 'fa'
+              ? `خطا در همگام‌سازی${detail ? `: ${detail}` : ''}`
+              : `Sync failed${detail ? `: ${detail}` : ''}`,
+          );
+        }
+      } finally {
+        setDriveBusy(false);
+      }
+    },
+    [cloudUser, lang, showToast],
+  );
+
+  const handleDriveSignIn = useCallback(async () => {
+    if (!isFirebaseConfigured()) {
+      showToast(
+        lang === 'fa'
+          ? 'فایربیس هنوز پیکربندی نشده است (فایل .env را بررسی کنید)'
+          : 'Firebase is not configured yet (check .env)',
+      );
+      setSettingsOpen(true);
+      return;
+    }
+    setDriveBusy(true);
+    try {
+      const user = await signInWithGoogle();
+      setCloudUser(user);
+      const merged = await syncStateWithCloud(user.uid, stateRef.current);
+      setState(merged);
+      showToast(
+        lang === 'fa'
+          ? `وارد شدید: ${user.email ?? user.displayName ?? ''}`
+          : `Signed in as ${user.email ?? user.displayName ?? ''}`,
+      );
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : '';
+      showToast(
+        lang === 'fa'
+          ? `ورود انجام نشد${detail ? `: ${detail}` : ''}`
+          : `Sign-in failed${detail ? `: ${detail}` : ''}`,
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [lang, showToast]);
+
+  const handleDriveSignOut = useCallback(() => {
+    void signOutCloud();
+    setCloudUser(null);
+    showToast(lang === 'fa' ? 'از حساب گوگل خارج شدید' : 'Signed out of Google');
+  }, [lang, showToast]);
+
+  // Debounced auto-sync when signed in and auto-sync is enabled
+  useEffect(() => {
+    if (!settings.driveAutoSync || !cloudUser || !state.updatedAt) {
+      return;
+    }
+    if (syncTimer.current) window.clearTimeout(syncTimer.current);
+    syncTimer.current = window.setTimeout(() => {
+      void handleDriveSync(true);
+    }, 3000);
+    return () => {
+      if (syncTimer.current) window.clearTimeout(syncTimer.current);
+    };
+  }, [state.updatedAt, settings.driveAutoSync, cloudUser, handleDriveSync]);
+
+  // Pull latest changes when returning to this tab
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && stateRef.current.settings.driveAutoSync && cloudUser) {
+        void handleDriveSync(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [cloudUser, handleDriveSync]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -936,16 +1066,42 @@ export const App: React.FC = () => {
               className="foot-icon-btn"
               onClick={() => updateSettings({ mode: settings.mode === 'dark' ? 'light' : 'dark' })}
               title={settings.mode === 'dark' ? m.settings.appearance.light : m.settings.appearance.dark}
+              aria-label={settings.mode === 'dark' ? m.settings.appearance.light : m.settings.appearance.dark}
             >
               {settings.mode === 'dark' ? <IconSun size={15} /> : <IconMoon size={15} />}
             </button>
             <button
               type="button"
               className="foot-icon-btn"
-              onClick={() => updateSettings({ calendar: calendar === 'jalali' ? 'gregorian' : 'jalali' })}
-              title={calendar === 'jalali' ? m.month.jalali : m.month.gregorian}
+              disabled={driveBusy}
+              onClick={() => (driveSignedIn ? void handleDriveSync(false) : void handleDriveSignIn())}
+              title={
+                driveBusy
+                  ? (lang === 'fa' ? 'در حال همگام‌سازی…' : 'Syncing…')
+                  : driveSignedIn
+                    ? (lang === 'fa' ? 'همگام‌سازی با گوگل‌درایو' : 'Refresh / Sync Google Drive')
+                    : (lang === 'fa' ? 'ورود با گوگل و همگام‌سازی' : 'Sign in with Google & sync')
+              }
+              aria-label={driveSignedIn ? 'Sync Google Drive' : 'Sign in with Google'}
+              style={driveSignedIn ? { color: 'var(--accent)' } : undefined}
             >
-              {calendar === 'jalali' ? 'ش' : 'G'}
+              <svg
+                width={15}
+                height={15}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={driveBusy ? { animation: 'spin 0.9s linear infinite' } : undefined}
+                aria-hidden="true"
+              >
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
             </button>
             <button type="button" className="foot-settings-btn" onClick={() => setSettingsOpen(true)}>
               <IconSettings size={15} />
@@ -954,6 +1110,63 @@ export const App: React.FC = () => {
           </div>
         </div>
       </aside>
+
+      <header className="mobile-topbar">
+        <div className="mobile-brand">
+          <img
+            src={settings.mode === 'dark' ? './favicon-dark.png' : './favicon-light.png'}
+            alt=""
+            width={22}
+            height={22}
+            style={{ display: 'block', objectFit: 'contain' }}
+          />
+          <span>{m.appName}</span>
+        </div>
+        <div className="mobile-topbar-actions">
+          <button
+            type="button"
+            className="mobile-icon-btn"
+            onClick={() => updateSettings({ mode: settings.mode === 'dark' ? 'light' : 'dark' })}
+            aria-label={settings.mode === 'dark' ? m.settings.appearance.light : m.settings.appearance.dark}
+          >
+            {settings.mode === 'dark' ? <IconSun size={17} /> : <IconMoon size={17} />}
+          </button>
+          <button
+            type="button"
+            className="mobile-icon-btn"
+            disabled={driveBusy}
+            onClick={() => (driveSignedIn ? void handleDriveSync(false) : void handleDriveSignIn())}
+            aria-label={driveSignedIn ? 'Sync Google Drive' : 'Sign in with Google'}
+            style={driveSignedIn ? { color: 'var(--accent)' } : undefined}
+          >
+            <svg
+              width={17}
+              height={17}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={driveBusy ? { animation: 'spin 0.9s linear infinite' } : undefined}
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="mobile-icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            aria-label={m.nav.settings}
+          >
+            <IconSettings size={17} />
+          </button>
+        </div>
+      </header>
 
       <main className="main">
         {view === 'today' && (
@@ -1593,6 +1806,12 @@ export const App: React.FC = () => {
             lastAiPlan: null,
           }))
         }
+        driveSignedIn={driveSignedIn}
+        driveBusy={driveBusy}
+        cloudEmail={cloudUser?.email ?? null}
+        onDriveSignIn={() => void handleDriveSignIn()}
+        onDriveSync={() => void handleDriveSync(false)}
+        onDriveSignOut={handleDriveSignOut}
         onToast={(msg) => showToast(msg)}
       />
 
