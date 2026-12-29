@@ -147,7 +147,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [shouldRender, setShouldRender] = useState(open);
   const [isClosing, setIsClosing] = useState(false);
-  const [section, setSection] = useState<SectionId>('themes');
+  const [section, setSection] = useState<SectionId>('account');
   const [mobileInSection, setMobileInSection] = useState(false);
   const [subPage, setSubPage] = useState<SubPageId>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
@@ -313,6 +313,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const sections: { id: SectionId; label: string; summary: string; icon: React.ReactNode }[] = [
     {
+      id: 'account',
+      label: isFa ? 'حساب کاربری' : 'Account & sync',
+      summary: driveSignedIn
+        ? (cloudEmail ?? (isFa ? 'متصل به حساب گوگل' : 'Connected with Google'))
+        : (isFa ? 'ورود با گوگل و همگام‌سازی ابری' : 'Sign in with Google & cloud sync'),
+      icon: <IconGlobe size={17} />,
+    },
+    {
       id: 'themes',
       label: m.settings.tabs.themes,
       summary: `${isFa ? activePreset.labelFa : activePreset.labelEn} · ${settings.mode === 'dark' ? m.settings.appearance.dark : m.settings.appearance.light}`,
@@ -340,16 +348,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ? m.settings.ai.gemini
             : m.settings.ai.openai,
       icon: <IconSpark size={17} />,
-    },
-    {
-      id: 'account',
-      label: isFa ? 'حساب و همگام‌سازی' : 'Account & sync',
-      summary: driveSignedIn
-        ? (isFa ? 'متصل به گوگل‌درایو' : 'Drive connected')
-        : settings.driveClientId?.trim()
-          ? (isFa ? 'آماده ورود' : 'Ready to sign in')
-          : (isFa ? 'متصل نشده' : 'Not linked'),
-      icon: <IconGlobe size={17} />,
     },
     {
       id: 'storage',
@@ -884,34 +882,80 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {section === 'account' && (
               <div className="ss-pane">
-                <div className="ss-rows padded">
-                  <div className="ss-row">
-                    <div className="ss-row-label">
-                      <span>{isFa ? 'حساب کاربری و همگام‌سازی ابری' : 'Cloud account & sync'}</span>
+                <div className={`acc-hero ${driveSignedIn ? 'is-connected' : ''}`}>
+                  <div className="acc-hero-top">
+                    <div className="acc-avatar" aria-hidden="true">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                        <path d="M21.8 12.23c0-.72-.06-1.42-.18-2.09H12v3.96h5.5a4.7 4.7 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.52Z" fill="#4285F4"/>
+                        <path d="M12 22c2.75 0 5.06-.91 6.75-2.47l-3.3-2.56c-.91.61-2.08.97-3.45.97-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64A10 10 0 0 0 12 22Z" fill="#34A853"/>
+                        <path d="M6.3 13.74A6 6 0 0 1 6 12c0-.61.1-1.2.3-1.74V7.62H2.89A10 10 0 0 0 2 12c0 1.61.39 3.14 1.08 4.49l3.22-2.75Z" fill="#FBBC05"/>
+                        <path d="M12 6.06c1.5 0 2.84.51 3.9 1.52l2.92-2.92A10 10 0 0 0 12 2a10 10 0 0 0-9.11 5.62l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2Z" fill="#EA4335"/>
+                      </svg>
+                    </div>
+                    <div className="acc-hero-info">
+                      <div className="acc-hero-title">
+                        <strong>
+                          {driveSignedIn
+                            ? (cloudEmail ?? (isFa ? 'حساب گوگل متصل' : 'Google Account'))
+                            : (isFa ? 'همگام‌سازی ابری E-Task' : 'E-Task Cloud Sync')}
+                        </strong>
+                        <span className={`acc-badge ${driveSignedIn ? 'ok' : ''}`}>
+                          {driveBusy
+                            ? (isFa ? 'در حال اتصال…' : 'Syncing…')
+                            : driveSignedIn
+                              ? (isFa ? 'متصل' : 'Connected')
+                              : (isFa ? 'آفلاین' : 'Local')}
+                        </span>
+                      </div>
                       <small className="muted">
-                        {driveBusy
-                          ? (isFa ? 'در حال همگام‌سازی با فضای ابری…' : 'Syncing with cloud…')
-                          : driveSignedIn
-                            ? (cloudEmail ?? (isFa ? 'متصل به حساب گوگل' : 'Connected with Google'))
-                            : (isFa ? 'با حساب گوگل وارد شوید تا کارها بین گوشی و دسکتاپ همگام شوند' : 'Sign in with Google to sync across devices')}
+                        {driveSignedIn
+                          ? (settings.driveLastSyncAt
+                              ? `${isFa ? 'آخرین همگام‌سازی: ' : 'Last synced: '}${new Date(settings.driveLastSyncAt).toLocaleString(isFa ? 'fa-IR' : 'en-US')}`
+                              : (isFa ? 'آماده همگام‌سازی بین گوشی و دسکتاپ' : 'Ready to sync across devices'))
+                          : (isFa ? 'با حساب جیمیل وارد شوید تا کارها خودکار روی همه دستگاه‌ها ذخیره شوند' : 'Sign in with Gmail to keep your tasks synced across devices')}
                       </small>
                     </div>
-                    <span className={driveSignedIn ? 'status-ok' : 'muted'}>
-                      {driveBusy
-                        ? (isFa ? 'در حال همگام‌سازی' : 'Syncing…')
-                        : driveSignedIn
-                          ? (isFa ? 'متصل' : 'Connected')
-                          : (isFa ? 'متصل نشده' : 'Not signed in')}
-                    </span>
                   </div>
 
+                  <div className="acc-hero-actions">
+                    {!driveSignedIn ? (
+                      <button
+                        type="button"
+                        className="btn primary acc-main-btn"
+                        disabled={driveBusy}
+                        onClick={onDriveSignIn}
+                      >
+                        <span>{driveBusy ? (isFa ? 'در حال ورود…' : 'Signing in…') : (isFa ? 'ورود با حساب گوگل' : 'Sign in with Google')}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn primary acc-main-btn"
+                          disabled={driveBusy}
+                          onClick={onDriveSync}
+                        >
+                          <span>{driveBusy ? (isFa ? 'در حال همگام‌سازی…' : 'Syncing…') : (isFa ? 'رفرش و همگام‌سازی' : 'Refresh & sync')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={driveBusy}
+                          onClick={onDriveSignOut}
+                        >
+                          <span>{isFa ? 'خروج' : 'Sign out'}</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="ss-rows">
                   <div className="ss-row">
                     <div className="ss-row-label">
                       <span>{isFa ? 'همگام‌سازی خودکار پس از تغییرات' : 'Auto-sync after edits'}</span>
                       <small className="muted">
-                        {settings.driveLastSyncAt
-                          ? `${isFa ? 'آخرین همگام‌سازی: ' : 'Last sync: '}${new Date(settings.driveLastSyncAt).toLocaleString(isFa ? 'fa-IR' : 'en-US')}`
-                          : (isFa ? 'هنوز همگام‌سازی انجام نشده' : 'No sync recorded yet')}
+                        {isFa ? 'تغییرات جدید خودکار با فضای ابری ادغام می‌شوند' : 'Changes merge automatically with cloud'}
                       </small>
                     </div>
                     <button
@@ -923,38 +967,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </div>
 
-                  <div className="inline-actions">
-                    {!driveSignedIn ? (
-                      <button
-                        type="button"
-                        className="btn primary sm"
-                        disabled={driveBusy}
-                        onClick={onDriveSignIn}
-                      >
-                        <span>{driveBusy ? (isFa ? 'در حال ورود…' : 'Signing in…') : (isFa ? 'ورود با گوگل' : 'Sign in with Google')}</span>
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="btn primary sm"
-                          disabled={driveBusy}
-                          onClick={onDriveSync}
-                        >
-                          <span>{driveBusy ? (isFa ? 'در حال همگام‌سازی…' : 'Syncing…') : (isFa ? 'رفرش و همگام‌سازی' : 'Refresh & sync')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn sm"
-                          disabled={driveBusy}
-                          onClick={onDriveSignOut}
-                        >
-                          <span>{isFa ? 'خروج' : 'Sign out'}</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-
                   <div className="ss-row">
                     <div className="ss-row-label">
                       <span>{isFa ? 'نصب برنامه (PWA)' : 'Install app (PWA)'}</span>
@@ -963,7 +975,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           ? (isFa ? 'برنامه روی این دستگاه نصب شده است' : 'Installed as a standalone app')
                           : installPrompt
                             ? (isFa ? 'آماده نصب روی گوشی یا دسکتاپ' : 'Ready to install on this device')
-                            : (isFa ? 'از منوی مرورگر «نصب» یا «Add to Home Screen» را بزنید' : 'Use browser menu → Install / Add to Home Screen')}
+                            : (isFa ? 'از منوی مرورگر «Add to Home Screen» را بزنید' : 'Use browser menu → Add to Home Screen')}
                       </small>
                     </div>
                     {isInstalled ? (

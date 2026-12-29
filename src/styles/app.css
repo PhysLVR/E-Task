@@ -3313,3 +3313,534 @@ html[dir="ltr"] .ss-drill:hover .ss-chevron {
   align-items: center;
   gap: 6px;
 }
+
+/* ── Comprehensive Mobile Overflow, Layout & Spacing Polish ── */
+@media (max-width: 900px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .shell,
+  .main,
+  .page-stack,
+  .panel,
+  .surface-card,
+  .ss-main,
+  .ss-pane,
+  .ss-rows {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .main {
+    padding: 12px 12px calc(84px + env(safe-area-inset-bottom));
+    overflow-x: clip;
+  }
+
+  .page-stack {
+    gap: 12px;
+  }
+
+  .panel,
+  .surface-card {
+    padding: 13px;
+    border-radius: 15px;
+    overflow: visible;
+  }
+
+  .page-head {
+    gap: 10px;
+  }
+  .page-head > div:first-child {
+    min-width: 0;
+  }
+  .page-head h1 {
+    font-size: 20px;
+    word-break: break-word;
+  }
+  .page-head .inline-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .page-head .inline-actions .btn {
+    padding-inline: 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  /* Prevent segmented tabs from pushing containers wider than viewport */
+  .slide-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .slide-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .slide-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding-inline: 10px;
+  }
+
+  /* Toolbars, filters, bulk bar & chips */
+  .toolbar,
+  .filters-row,
+  .inline-actions,
+  .week-toolbar,
+  .bulk-bar,
+  .g-toolbar,
+  .sk-toolbar {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bulk-bar {
+    padding: 10px 12px;
+  }
+
+  /* Analytics grids never overflow narrow phones */
+  .analytics-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .analytics-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .kpi-card strong {
+    font-size: 20px;
+  }
+
+  /* Week horizontal scroll contained cleanly inside viewport */
+  .week-grid {
+    grid-template-columns: repeat(7, minmax(220px, 78vw));
+    gap: 10px;
+    margin-inline: -2px;
+    padding: 2px 2px 10px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .week-col {
+    scroll-snap-align: start;
+    min-height: 220px;
+  }
+
+  /* Month calendar grid fits 7 columns comfortably */
+  .cal-grid {
+    gap: 4px;
+  }
+  .cal-cell {
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 12px;
+  }
+  .cal-weekdays {
+    font-size: 10.5px;
+    margin-bottom: 6px;
+  }
+
+  /* Task cards clean wrapping */
+  .task-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 11px 12px;
+    gap: 8px;
+  }
+  .task-main {
+    min-width: 0;
+    flex: 1 1 calc(100% - 40px);
+  }
+  .task-title {
+    word-break: break-word;
+  }
+  .task-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 2px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+
+  /* Graph & Skill canvases sized proportionally for phones */
+  .skill-canvas-shell,
+  .g-canvas-shell {
+    height: min(56dvh, 390px);
+    min-height: 300px;
+  }
+
+  /* Settings modal rows wrap cleanly instead of clipping */
+  .ss-row:not(.ss-drill) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .ss-row-label {
+    min-width: 0;
+    flex: 1 1 160px;
+  }
+  .ss-row-ctrl,
+  .accent-row {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .ss-preview-val {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ss-rows.padded {
+    padding: 12px;
+    gap: 10px;
+  }
+  .theme-tile.compact {
+    flex: 0 0 156px;
+  }
+
+  /* Modals & DatePicker fit mobile width with safe padding */
+  .modal-card,
+  .modal-card-wide {
+    max-height: 88dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tm-col {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+  .tm-footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+  }
+  .dp-dialog {
+    width: min(340px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Focus view comfortable typography on phones */
+  .focus-clock,
+  .fc-clock {
+    font-size: clamp(2.4rem, 11vw, 3.6rem);
+  }
+}
+
+@media (max-width: 560px) {
+  .form-grid,
+  .tm-pair {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .stats-card,
+  .kpi-grid,
+  .analytics-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .page-head .inline-actions .btn {
+    flex: 1 1 calc(50% - 4px);
+  }
+  .stats-grid,
+  .focus-modes {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Desktop & Mobile Modal Close Animation ── */
+@keyframes modalPopOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(10px) scale(0.968); }
+}
+.modal-backdrop.is-closing {
+  animation: modalFadeOut 180ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  pointer-events: none;
+}
+.settings-shell.is-closing {
+  animation: modalPopOut 180ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* ── Redesigned Account Hero Card ── */
+.acc-hero {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.acc-hero.is-connected {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ok) 6%, var(--panel)) 0%, var(--bg-2) 100%);
+}
+.acc-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.acc-avatar {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--elev-1);
+  display: grid;
+  place-items: center;
+}
+.acc-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.acc-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.acc-hero-title strong {
+  font-size: 14.5px;
+  word-break: break-word;
+}
+.acc-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.acc-badge.ok {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 32%, transparent);
+}
+.acc-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.acc-main-btn {
+  flex: 1 1 160px;
+  min-height: 40px;
+  justify-content: center;
+}
+
+/* ── Focus View Dropdown Z-Index & Overflow Fix ── */
+.fc-timer-card,
+.fc-links,
+.fc-links .field {
+  overflow: visible;
+  position: relative;
+}
+.fc-timer-card {
+  z-index: 5;
+}
+.fc-garden-card {
+  z-index: 1;
+}
+.fc-links .select-menu,
+.fc-links .cselect-menu,
+.fc-links [role="listbox"] {
+  z-index: 90 !important;
+}
+
+/* ── Obsidian-Style Circular Graph Nodes ── */
+.g-obs-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+  cursor: grab;
+  transition: opacity 220ms ease;
+}
+.g-obs-node:active { cursor: grabbing; }
+.g-obs-node.dimmed { opacity: 0.34; }
+.g-obs-node.expanded,
+.g-obs-node.selected { z-index: 30; }
+
+.g-obs-dot {
+  position: absolute;
+  top: calc(var(--dot-size, 20px) / -2);
+  left: calc(var(--dot-size, 20px) / -2);
+  width: var(--dot-size, 20px);
+  height: var(--dot-size, 20px);
+  border-radius: 999px;
+  background: var(--node-color, var(--accent));
+  border: 2.5px solid var(--panel);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--node-color, var(--accent)) 40%, transparent);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+.g-obs-node.done .g-obs-dot {
+  opacity: 0.72;
+}
+.g-obs-node:hover .g-obs-dot,
+.g-obs-node.selected .g-obs-dot,
+.g-obs-node.drop-link .g-obs-dot {
+  transform: scale(1.24);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--node-color, var(--accent)) 22%, transparent);
+}
+.g-obs-label {
+  position: absolute;
+  top: calc(var(--dot-size, 20px) / 2 + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 140px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px var(--bg);
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.g-obs-node.expanded .g-obs-label {
+  opacity: 0;
+}
+
+.g-obs-popover {
+  position: absolute;
+  bottom: calc(var(--dot-size, 20px) / 2 + 10px);
+  left: 50%;
+  width: 210px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--panel);
+  border: 1.5px solid var(--node-color, var(--accent));
+  box-shadow: var(--elev-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px) scale(0.92);
+  transform-origin: bottom center;
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.g-obs-node.expanded .g-obs-popover {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ── Mobile Polish: Full-Screen Settings, Compact Today/Week/Tasks ── */
+@media (max-width: 900px) {
+  /* Full-screen Settings on mobile instead of bottom sheet */
+  .settings-shell {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    padding-top: env(safe-area-inset-top);
+    animation: sheetUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .settings-shell.is-closing {
+    animation: sheetDown 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+
+  /* Compact Today view so tasks show above the fold on 20:9 phones */
+  .backup-banner {
+    padding: 9px 12px;
+    font-size: 12px;
+    gap: 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .backup-banner p,
+  .backup-banner span {
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .stats-card {
+    padding: 10px;
+    gap: 8px;
+  }
+  .stat-box,
+  .stat-item {
+    padding: 10px 11px;
+    gap: 2px;
+  }
+  .stat-box strong,
+  .stat-item strong {
+    font-size: 18px;
+  }
+  .battery-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  /* Compact vertical Week stack (no tall empty blank cards!) */
+  .week-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    overflow-x: visible;
+    padding: 0;
+    margin-inline: 0;
+  }
+  .week-col {
+    min-height: 0;
+    padding: 11px 12px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .week-col-empty {
+    padding: 6px 0;
+    font-size: 12px;
+  }
+
+  /* Single-line scrollable Folders & Tag strips in Tasks (no half-screen clutter) */
+  .folder-rail,
+  .folder-list,
+  .tag-chips,
+  .tag-filter-row,
+  .task-filters {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    max-width: 100%;
+  }
+  .folder-rail::-webkit-scrollbar,
+  .folder-list::-webkit-scrollbar,
+  .tag-chips::-webkit-scrollbar,
+  .tag-filter-row::-webkit-scrollbar,
+  .task-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .folder-rail > *,
+  .folder-list > *,
+  .tag-chips > *,
+  .tag-filter-row > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .folder-rail {
+    padding: 10px;
+  }
+}

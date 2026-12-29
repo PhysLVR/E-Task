@@ -154,7 +154,32 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const [panning, setPanning] = useState<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [connecting, setConnecting] = useState<{ fromId: string; x: number; y: number } | null>(null);
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
+  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+
+  const scheduleExpand = (id: string) => {
+    setHoverNodeId(id);
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      setExpandedNodeId(id);
+    }, 240);
+  };
+
+  const cancelExpand = (id: string) => {
+    setHoverNodeId((prev) => (prev === id ? null : prev));
+    if (hoverTimerRef.current) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setExpandedNodeId((prev) => (prev === id ? null : prev));
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
 
   const folderFiltered = useMemo(
     () => tasks.filter((t) => folderFilter === 'all' || (folderFilter === 'none' ? !t.folderId : t.folderId === folderFilter)),
@@ -247,6 +272,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   const onStagePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    setSelectedId(null);
+    setExpandedNodeId(null);
     setPanning({ startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y });
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
@@ -485,9 +512,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   const a = coords[from.id];
                   const b = coords[to.id];
                   if (!a || !b) return null;
-                  const x1 = a.x + NODE_W;
+                  const x1 = a.x + NODE_W / 2;
                   const y1 = a.y + NODE_H / 2;
-                  const x2 = b.x;
+                  const x2 = b.x + NODE_W / 2;
                   const y2 = b.y + NODE_H / 2;
                   const d = bezier(x1, y1, x2, y2);
                   const isHov = hoverEdge === key;
@@ -541,28 +568,31 @@ export const GraphView: React.FC<GraphViewProps> = ({
               {visible.map((t) => {
                 const c = coords[t.id] ?? { x: 48, y: 48 };
                 const isSel = t.id === selectedId;
+                const isExpanded = expandedNodeId === t.id || isSel;
                 const isDim = connectedToFocus && !connectedToFocus.has(t.id) && !connecting;
                 const folder = folderOf(t.folderId);
                 const col = folder?.color ?? 'var(--accent)';
                 const inCount = t.dependsOn.length;
                 const outCount = tasks.filter((x) => x.dependsOn.includes(t.id)).length;
+                const degree = inCount + outCount;
+                const dotSize = Math.min(34, 18 + degree * 4);
 
                 return (
                   <div
                     key={t.id}
-                    className={`g-node-card ${isSel ? 'selected' : ''} ${t.status === 'done' ? 'done' : ''} ${isDim ? 'dimmed' : ''} ${connecting && hoverNodeId === t.id && connecting.fromId !== t.id ? 'drop-link' : ''}`}
+                    className={`g-obs-node ${isSel ? 'selected' : ''} ${isExpanded ? 'expanded' : ''} ${t.status === 'done' ? 'done' : ''} ${isDim ? 'dimmed' : ''} ${connecting && hoverNodeId === t.id && connecting.fromId !== t.id ? 'drop-link' : ''}`}
                     style={{
-                      transform: `translate3d(${c.x}px, ${c.y}px, 0)`,
-                      width: NODE_W,
-                      minHeight: NODE_H,
+                      transform: `translate3d(${c.x + NODE_W / 2}px, ${c.y + NODE_H / 2}px, 0)`,
                       ['--node-color' as string]: col,
+                      ['--dot-size' as string]: `${dotSize}px`,
                     }}
-                    onMouseEnter={() => setHoverNodeId(t.id)}
-                    onMouseLeave={() => setHoverNodeId((prev) => (prev === t.id ? null : prev))}
+                    onMouseEnter={() => scheduleExpand(t.id)}
+                    onMouseLeave={() => cancelExpand(t.id)}
                     onPointerDown={(e) => {
                       if (e.button !== 0) return;
                       e.stopPropagation();
                       setSelectedId(t.id);
+                      setExpandedNodeId(t.id);
                       setDragNode({ id: t.id, startX: e.clientX, startY: e.clientY, origX: c.x, origY: c.y });
                     }}
                     onDoubleClick={(e) => {
@@ -571,35 +601,40 @@ export const GraphView: React.FC<GraphViewProps> = ({
                     }}
                     onContextMenu={(e) => openNodeMenu(e, t)}
                   >
-                    <span className="g-node-stripe" aria-hidden="true" />
-                    <div className="g-node-top">
-                      <span className="g-node-title" dir="auto">{t.title}</span>
-                      {t.status === 'done' && (
-                        <span className="g-done-dot" title="done">
-                          <IconCheck size={10} />
-                        </span>
-                      )}
+                    <div className="g-obs-dot" aria-hidden="true">
+                      {t.status === 'done' && <IconCheck size={10} />}
                     </div>
-                    <div className="g-node-meta">
-                      <span className="mono">E{num(t.energy, lang)} · {num(t.estimate, lang)}m</span>
-                      {(inCount > 0 || outCount > 0) && (
-                        <span className="g-node-links mono">
-                          {inCount > 0 ? `←${inCount}` : ''} {outCount > 0 ? `→${outCount}` : ''}
-                        </span>
-                      )}
-                    </div>
+                    <span className="g-obs-label" dir="auto">{t.title}</span>
 
-                    <span className="g-port g-port-in" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="g-port g-port-out"
-                      title={isFa ? 'برای اتصال بکشید' : 'Drag to connect'}
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        const pt = screenToWorld(e.clientX, e.clientY);
-                        setConnecting({ fromId: t.id, x: pt.x, y: pt.y });
-                      }}
-                    />
+                    <div className="g-obs-popover" role="region" aria-label={t.title}>
+                      <span className="g-node-stripe" aria-hidden="true" />
+                      <div className="g-node-top">
+                        <span className="g-node-title" dir="auto">{t.title}</span>
+                        {t.status === 'done' && (
+                          <span className="g-done-dot" title="done">
+                            <IconCheck size={10} />
+                          </span>
+                        )}
+                      </div>
+                      <div className="g-node-meta">
+                        <span className="mono">E{num(t.energy, lang)} · {num(t.estimate, lang)}m</span>
+                        {(inCount > 0 || outCount > 0) && (
+                          <span className="g-node-links mono">
+                            {inCount > 0 ? `←${inCount}` : ''} {outCount > 0 ? `→${outCount}` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="g-port g-port-out"
+                        title={isFa ? 'برای اتصال بکشید' : 'Drag to connect'}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const pt = screenToWorld(e.clientX, e.clientY);
+                          setConnecting({ fromId: t.id, x: pt.x, y: pt.y });
+                        }}
+                      />
+                    </div>
                   </div>
                 );
               })}
