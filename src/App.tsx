@@ -47,6 +47,8 @@ import { GraphView } from './components/GraphView';
 import { MonthView } from './components/MonthView';
 import { SkillsView } from './components/SkillsView';
 import { FocusView } from './components/FocusView';
+import { FocusPip, useDocumentPip } from './components/FocusPip';
+import { useFocusTimer } from './lib/useFocusTimer';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from './components/ContextMenu';
@@ -111,6 +113,7 @@ export const App: React.FC = () => {
   const syncTimer = useRef<number | null>(null);
   const stateRef = useRef(state);
   const remindedHours = useRef<Set<string>>(new Set());
+  const togglePipRef = useRef<() => void>(() => {});
 
   const today = isoDate();
   const { settings } = state;
@@ -354,6 +357,11 @@ export const App: React.FC = () => {
         setSettingsOpen(false);
         setTaskModalOpen(false);
         setBulkDeleteOpen(false);
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') {
+        e.preventDefault();
+        togglePipRef.current();
         return;
       }
       if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -700,6 +708,76 @@ export const App: React.FC = () => {
     },
     [today, lang, m.focus.finishedToast, m.focus.breakFinishedToast, showToast],
   );
+
+  const focusTimer = useFocusTimer({
+    lang,
+    tasks: state.tasks,
+    skills: state.skills,
+    shortBreakMin: settings.focusShortBreakMin,
+    longBreakMin: settings.focusLongBreakMin,
+    autoSwitch: settings.autoSwitchBreak,
+    soundEnabled: settings.soundEnabled !== false,
+    notificationsEnabled: Boolean(settings.notificationsEnabled),
+    onCompleteSession: handleCompleteFocus,
+  });
+
+  const docPip = useDocumentPip();
+  const [floatingDismissed, setFloatingDismissed] = useState(false);
+  const [floatingPinned, setFloatingPinned] = useState(false);
+
+  useEffect(() => {
+    if (focusTimer.running) {
+      setFloatingDismissed(false);
+    }
+  }, [focusTimer.running]);
+
+  const handleTogglePip = useCallback(async () => {
+    if (docPip.isOpen) {
+      docPip.closePip();
+      return;
+    }
+    if (floatingPinned) {
+      setFloatingPinned(false);
+      return;
+    }
+    if (docPip.supported) {
+      const modeLabel =
+        focusTimer.mode === 'focus'
+          ? m.focus.modeFocus
+          : focusTimer.mode === 'shortBreak'
+            ? m.focus.modeShort
+            : m.focus.modeLong;
+      const ok = await docPip.openPip(`${focusTimer.mm}:${focusTimer.ss} · ${modeLabel}`);
+      if (ok) {
+        setFloatingPinned(false);
+        setFloatingDismissed(false);
+        return;
+      }
+    }
+    setFloatingDismissed(false);
+    setFloatingPinned(true);
+    if (!docPip.supported) {
+      showToast(m.focus.pipInAppHint);
+    }
+  }, [
+    docPip,
+    floatingPinned,
+    focusTimer.mode,
+    focusTimer.mm,
+    focusTimer.ss,
+    m.focus.modeFocus,
+    m.focus.modeShort,
+    m.focus.modeLong,
+    m.focus.pipInAppHint,
+    showToast,
+  ]);
+
+  togglePipRef.current = () => {
+    void handleTogglePip();
+  };
+
+  const showFloatingPip =
+    !docPip.isOpen && (floatingPinned || (!floatingDismissed && view !== 'focus' && focusTimer.isActiveSession));
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1655,12 +1733,10 @@ export const App: React.FC = () => {
             tasks={state.tasks}
             skills={state.skills}
             sessions={state.sessions}
-            shortBreakMin={settings.focusShortBreakMin}
-            longBreakMin={settings.focusLongBreakMin}
-            autoSwitch={settings.autoSwitchBreak}
-            soundEnabled={settings.soundEnabled !== false}
-            notificationsEnabled={Boolean(settings.notificationsEnabled)}
-            onCompleteSession={handleCompleteFocus}
+            timer={focusTimer}
+            pipOpen={docPip.isOpen || floatingPinned}
+            pipSupported={docPip.supported}
+            onTogglePip={() => void handleTogglePip()}
           />
         )}
 
@@ -1836,6 +1912,24 @@ export const App: React.FC = () => {
         onToggleCalendar={() => updateSettings({ calendar: calendar === 'jalali' ? 'gregorian' : 'jalali' })}
         onToggleLang={() => updateSettings({ lang: lang === 'fa' ? 'en' : 'fa' })}
         onSetPreset={(preset) => updateSettings({ preset })}
+      />
+
+      <FocusPip
+        lang={lang}
+        timer={focusTimer}
+        pipWindow={docPip.pipWindow}
+        pipSupported={docPip.supported}
+        showFloating={showFloatingPip}
+        onPopOut={() => void handleTogglePip()}
+        onClosePip={docPip.closePip}
+        onDismissFloating={() => {
+          setFloatingPinned(false);
+          setFloatingDismissed(true);
+        }}
+        onReturnToFocus={() => {
+          setFloatingPinned(false);
+          setView('focus');
+        }}
       />
 
       {toast && (

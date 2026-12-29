@@ -203,3 +203,23 @@ export const IconChevronRight: React.FC<IconProps> = ({ size, className }) => (
     <path d="m9 18 6-6-6-6" />
   </svg>
 );
+
+export const IconPip: React.FC<IconProps> = ({ size, className }) => (
+  <svg {...base(size, className)}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <rect x="11" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none" opacity="0.9" />
+  </svg>
+);
+
+export const IconPipExit: React.FC<IconProps> = ({ size, className }) => (
+  <svg {...base(size, className)}>
+    <path d="M19 11V6.5A2.5 2.5 0 0 0 16.5 4h-11A2.5 2.5 0 0 0 3 6.5v11A2.5 2.5 0 0 0 5.5 20H10" />
+    <path d="M20 20l-6-6m0 0v4.5m0-4.5h4.5" />
+  </svg>
+);
+
+export const IconExpand: React.FC<IconProps> = ({ size, className }) => (
+  <svg {...base(size, className)}>
+    <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+  </svg>
+);
