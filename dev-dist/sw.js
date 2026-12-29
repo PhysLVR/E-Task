@@ -84,7 +84,7 @@ define(['./workbox-dd4885f9'], (function (workbox) { 'use strict';
     "revision": "fe04beab59ab57030de676b1024b8155"
   }, {
     "url": "/E-Task/index.html",
-    "revision": "0.8t8m1knk8uk"
+    "revision": "0.4qb3rh9kfns"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/E-Task/index.html"), {
