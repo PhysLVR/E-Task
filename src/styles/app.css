@@ -3509,8 +3509,19 @@ html[dir="ltr"] .ss-drill:hover .ss-chevron {
     flex-wrap: wrap;
     gap: 8px;
   }
+  /* On mobile the bulk bar must clear the fixed bottom nav (never hide behind it) */
   .bulk-bar {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    transform: none;
+    z-index: 130;
     padding: 10px 12px;
+    gap: 8px;
+    border-radius: 14px;
+    max-width: none;
+    width: auto;
   }
 
   /* Analytics grids never overflow narrow phones */
